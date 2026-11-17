@@ -211,7 +211,7 @@ class MP4FileDownloader:
 
     def _preflight(self) -> bool:
         self._preflight_error: str | None = None
-        if SKIP_DOWNLOAD:
+        if SKIP_DOWNLOAD or context_tracker.skip_download:
             console.print("[yellow]Download skipped due to configuration.")
             return False
 
