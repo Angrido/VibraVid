@@ -59,6 +59,17 @@ ACTIVE_DOWNLOAD = {
     "status": "Downloading", "progress": 42.0, "speed": "8.4 MB/s", "size": "1.2 GB / 2.9 GB",
     "start_time": 0, "tasks": {},
 }
+DOWNLOAD_HISTORY = [
+    {"id": "h-1", "title": "Glass Orchard", "site": "streamingcommunity", "status": "completed", "start_time": 2,
+     "selected_tracks": [{"type": "video", "height": 720, "codecs": "avc1.64001f,mp4a.40.2"},
+                         {"type": "audio", "language": "ita", "codecs": "mp4a.40.2"}]},
+    {"id": "h-2", "title": "Paper Comets", "site": "streamingcommunity", "status": "failed", "start_time": 1,
+     "error": "Segment download failed after 3 retries", "retry": {"site": "streamingcommunity"},
+     "selected_tracks": [{"type": "video", "height": 2160, "codecs": "hvc1.2.4.L153.90,ec-3", "video_range": "HDR10"},
+                         {"type": "audio", "language": "ita", "codecs": "ec-3", "channels": 6},
+                         {"type": "audio", "language": "eng", "codecs": "ec-3", "channels": 6},
+                         {"type": "subtitle", "language": "ita", "forced": True}]},
+]
 
 
 class FakeProvider:
@@ -103,6 +114,11 @@ def offline_app(monkeypatch):
 @pytest.fixture
 def active_download(monkeypatch):
     monkeypatch.setattr(download_tracker, "get_active_downloads", lambda: [dict(ACTIVE_DOWNLOAD)])
+
+
+@pytest.fixture
+def download_history(monkeypatch):
+    monkeypatch.setattr(download_tracker, "get_history", lambda: [dict(entry) for entry in DOWNLOAD_HISTORY])
 
 
 @pytest.fixture(scope="session")

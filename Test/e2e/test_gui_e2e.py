@@ -320,6 +320,19 @@ def test_downloads_page_explains_an_empty_queue(page):
     expect(page.locator(".cn-skel")).to_have_count(0)
 
 
+def test_recent_results_keep_poster_and_track_details_inside_their_tile(page, download_history):
+    page.goto("/downloads/")
+    tiles = page.locator("#cn-reel-hist .cn-tile")
+    expect(tiles).to_have_count(2)
+    expect(tiles.last.get_by_role("button", name="Retry")).to_be_visible()
+    spills = tiles.evaluate_all("""tiles => tiles.flatMap(tile => {
+        const edge = tile.getBoundingClientRect().right;
+        return [...tile.querySelectorAll("*")].filter(node => node.getBoundingClientRect().right > edge + 1)
+            .map(node => node.getAttribute("class") + " ends at " + Math.round(node.getBoundingClientRect().right - edge) + "px");
+    })""")
+    assert spills == [], spills
+
+
 def test_watchlist_empty_state_points_to_search(page):
     page.goto("/watchlist/")
     expect(page.get_by_text("Nothing on your watchlist yet")).to_be_visible()

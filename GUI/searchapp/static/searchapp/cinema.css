@@ -499,7 +499,8 @@ select.cn-mini:active, input.cn-mini:active { transform: none; }
 
 .cn-tile {
   position: relative; flex: 0 0 172px; min-width: 0;
-  display: grid; gap: 10px; align-content: start; cursor: pointer;
+  /* minmax(0, ...): an unwrapped track chip would otherwise widen the column, and the poster with it, past the tile. */
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; cursor: pointer;
   animation: cn-rise var(--cn-t-slow) var(--cn-ease-out) both;
   animation-delay: calc(var(--cn-i, 0) * 35ms);
 }
