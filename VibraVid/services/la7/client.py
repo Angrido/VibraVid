@@ -111,7 +111,7 @@ def get_playback_info(page_url: str) -> dict:
         response = client.get(page_url)
         response.raise_for_status()
         html = response.text
-    la7play = _la7play_metadata(html)
+    la7play = None if "/la7-cinema-tutti-i-film/" in page_url else _la7play_metadata(html)
     if la7play:
         # Never offer a protected source to the non-DRM download path.
         if la7play["drm"]:

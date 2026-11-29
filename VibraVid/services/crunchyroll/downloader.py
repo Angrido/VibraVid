@@ -109,9 +109,8 @@ def parse_select_audio_filter(select_audio: str) -> list:
     return groups
 
 
-def _refuse_hard_sub(client: CrunchyrollClient, error: CrunchyrollHardSubError) -> tuple:
+def _refuse_hard_sub(error: CrunchyrollHardSubError) -> tuple:
     """Stop a download whose video only exists with burned-in subtitles that were not chosen (the caller reports the message)."""
-    client.close()
     return None, True, str(error)
 
 
@@ -190,7 +189,8 @@ def download_film(select_title: Entries) -> str:
     try:
         mpd_url, mpd_headers, mpd_list_sub, token, audio_locale = get_playback_session(client, main_id, None)
     except CrunchyrollHardSubError as e:
-        return _refuse_hard_sub(client, e)
+        client.close()
+        return _refuse_hard_sub(e)
     extra_audio_tracks = []
     for locale in preferred_locales:
         if locale == main_locale:
@@ -298,7 +298,7 @@ def download_episode(obj_episode, index_season_selected, index_episode_selected,
     try:
         mpd_url, mpd_headers, mpd_list_sub, token, audio_locale = get_playback_session(client, main_id, main_guid)
     except CrunchyrollHardSubError as e:
-        return _refuse_hard_sub(client, e)
+        return _refuse_hard_sub(e)
     audio_locale = main_locale or audio_locale
     all_subtitles = merge_subtitles(mpd_list_sub, [])
     license_headers = _build_license_headers(client, mpd_headers, main_id, mpd_url, token)

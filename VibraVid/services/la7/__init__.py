@@ -156,7 +156,7 @@ def title_search(query: str) -> int:
                 seen_urls.add(url)
                 entries_manager.add(Entries(
                     name=name,
-                    type="tv",
+                    type="movie",
                     url=url,
                     year="9999",
                     path_id=path,

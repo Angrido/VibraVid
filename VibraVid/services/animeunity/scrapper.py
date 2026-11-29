@@ -70,7 +70,8 @@ class ScrapeSerieAnime:
                 response.raise_for_status()
 
                 payload = response.json()
-                chunk = payload.get("episodes") or []
+                seen_ids = {ep.get("id") for ep in all_episodes}
+                chunk = [ep for ep in payload.get("episodes") or [] if ep.get("id") not in seen_ids]
                 total = payload.get("total")
                 all_episodes.extend(chunk)
 

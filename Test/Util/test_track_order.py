@@ -142,3 +142,8 @@ def test_the_gui_audio_choice_beats_the_download_s_filter_for_audio_only(configu
         assert effective_select_filter("subtitle", {"subtitle": "fra"}) == "fra"
     finally:
         context_tracker.audio_filter = previous
+
+
+def test_an_sdh_request_ranks_a_hearing_impaired_track_like_the_selector_does():
+    tracks = [{"language": "it-it"}, {"language": "en-us_hi"}]
+    assert _langs(order_tracks(tracks, "subtitle", "eng_sdh|ita")) == ["en-us_hi", "it-it"]

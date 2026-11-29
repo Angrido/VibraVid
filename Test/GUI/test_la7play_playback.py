@@ -75,3 +75,25 @@ def test_protected_la7play_does_not_fetch_manifest():
         info = get_playback_info("https://www.la7.it/sample")
     assert info["drm"] == "DRM"
     assert not info["dash_url"] and not info["hls_url"]
+
+
+def test_cinema_page_keeps_its_dash_source_for_the_widevine_download():
+    mpd = "https://cdn.example.org/film/manifest.mpd"
+    html = _html(drm=True) + f'<a href="{mpd}"></a>'
+    class Response:
+        def __init__(self, text):
+            self.text = text
+        def raise_for_status(self):
+            pass
+    class Client:
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            pass
+        def get(self, url, **kwargs):
+            if url == mpd:
+                return Response('<ContentProtection schemeIdUri="urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed"/>')
+            return Response(html)
+    with patch("VibraVid.services.la7.client.create_client", return_value=Client()):
+        info = get_playback_info("https://www.la7.it/la7-cinema-tutti-i-film/film-123")
+    assert info["dash_url"] == mpd and info["drm"] == "Widevine"

@@ -13,6 +13,7 @@ from VibraVid.core.utils.language import (
     track_language_and_flags,
 )
 from VibraVid.core.utils.selector import filter_language_order
+from VibraVid.core.utils.subtitle_flags import flags_satisfy
 from VibraVid.utils import config_manager
 
 
@@ -46,7 +47,7 @@ def order_tracks(items: list[Any], kind: str, select_filter: str | None = None, 
         base, flags = track_language_and_flags(track_of(item))
         is_ad = "ad" in flags
         for position, (token_base, token_flags) in enumerate(requests):
-            if token_flags <= flags and _same_language(token_base.lower(), base.lower()):
+            if flags_satisfy(flags, token_flags) and _same_language(token_base.lower(), base.lower()):
                 return position, is_ad
         return len(requests), is_ad
 
