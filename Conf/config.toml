@@ -67,7 +67,8 @@ select_video = "best"
 select_audio = "ita|eng"
 # Examples:
 #   "ita|eng"            languages in order of preference
-#   "ita_forced|eng_cc"  language with flag (forced, cc, sdh)
+#   "ita_forced|eng_cc"  language with flag (forced, cc, sdh, hi), flags can be combined: "ita_forced_sdh"
+#                        sdh and hi are interchangeable when matching; cc and forced match only themselves
 #   "all", "default", "non-default", "false" (no subtitles)
 select_subtitle = "ita|eng"
 extract_embedded_cc = false
