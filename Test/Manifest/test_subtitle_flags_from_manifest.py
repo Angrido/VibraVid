@@ -190,9 +190,8 @@ def test_hls_sdh_name_does_not_imply_cc_and_caption_role_does_not_imply_sdh():
 
 
 def test_hls_forced_name_is_not_annotated_twice():
-    names = {s.id: s.name for s in _hls()}
-    # "Italiano forzati" does not say "forced": it gets the [Forced] marker; a name that already says it is left alone
-    assert names["subs:it_forced"] == "Italiano forzati [Forced]"
+    forced_it = next(s for s in _hls() if s.type == "subtitle" and s.forced and s.language.startswith("it"))
+    assert forced_it.name == "Italiano forzati [Forced]"
     master = HLS_MASTER.replace('NAME="Italiano forzati"', 'NAME="Italiano (Forced)"')
     parser = HLSParser(m3u8_url="file:///dummy/master.m3u8", content=master)
     parser.fetch_manifest()
