@@ -42,6 +42,7 @@ python manual.py ... -sv 1080                  # video
 python manual.py ... -sa "eng"                 # audio language (long form: --audio-langs)
 python manual.py ... -ss "eng"                 # subtitles (long form: --sub-langs)
 python manual.py ... -ss "ita_forced"          # only the forced subtitle track
+python manual.py ... -ss "ita_forced|eng_sdh"  # flags per language: forced, cc, sdh, hi (combinable: "ita_forced_sdh")
 python manual.py ... -sa "deu" --skip-no-match # skip the whole download if the filter matches no track
 python manual.py ... --extension mp4           # container (overrides PROCESS.extension for this run)
 ```
@@ -207,6 +208,7 @@ python manual.py --yt-dlp "<URL>" --extract-audio --audio-format mp3 --audio-qua
 | `--no-manifest-info` | Don't print the manifest/streams table |
 | `--binary-update` | Check FFmpeg/Flux/Packager/dovi_tool/MKVToolNix/Velora against AstraeLabs/Binary and re-download outdated ones (the CLI also does it every 2 days: `auto_update_binaries`) |
 | `--resolve-only` | Resolve and cache manifest/keys/license/playlist without downloading (pairs with the queue) |
+| `--skip-download` | Skip the download for this run only (same as `DOWNLOAD.skip_download = true`, without editing `config.toml`) |
 | `--export [FILE]` | Resolve tracks and keys, write them to a JSON file instead of downloading (see [Export and import](#export-and-import-export-import)) |
 | `--import <FILE>` | Download every entry of a file written by `--export`, no search and no CDM when the keys were exported |
 | `--tui` | Launch the Textual terminal UI |

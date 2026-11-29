@@ -24,6 +24,10 @@ class FuzzyItem(NamedTuple):
     payload: Any = None
 
 
+class FuzzyItemLabel(Static):
+    ALLOW_SELECT = False
+
+
 class HoverListItem(ListItem):
     """ListItem container for FuzzyList items."""
 
@@ -159,7 +163,7 @@ class FuzzyList(Widget):
         previous = self.get_highlighted_item()
         await lv.clear()
         for it in items:
-            li = HoverListItem(Static(it.label))
+            li = HoverListItem(FuzzyItemLabel(it.label))
             li.fuzzy_payload = it
             lv.append(li)
         if len(lv) > 0:

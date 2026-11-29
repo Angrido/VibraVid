@@ -36,6 +36,7 @@ from VibraVid.core.utils.selector import (
     tag_matches_filter,
 )
 from VibraVid.core.utils.stream_selector_ui import InteractiveStreamSelector
+from VibraVid.core.utils.subtitle_flags import SubFlags, split_lang_flags
 from VibraVid.core.utils.track_order import effective_select_filter
 from VibraVid.core.velora.subtitle import build_ext_track_label, ext_from_url, is_valid_format, normalize_sub_filename
 from VibraVid.core.velora.util._subtitle_segments import get_subtitle_resolve_workers, resolve_subtitle_segments_sync
@@ -242,9 +243,19 @@ class BaseMediaDownloader:
         # Register the DV companion only after the user's final selection.
         # External audio and subtitle entries are appended below first.
 
+        manifest_sub_keys = [
+            self._cross_source_sub_key(s.resolved_language or s.language, SubFlags.from_stream(s))
+            for s in self.streams
+            if s.type == "subtitle" and s.selected and not s.is_external
+        ]
         for ext in self.external_subtitles:
             lang = ext.get("language", "")
             selected = self._ext_track_matches(ext, "subtitle")
+            if selected:
+                ext_key = self._cross_source_sub_key(lang, SubFlags.from_track(ext))
+                if any(self._same_sub_variant(ext_key, kept) for kept in manifest_sub_keys):
+                    selected = False
+                    logger.info(f"Subtitle dedup: external {ext_key[0]}{'_forced' if ext_key[1] else ''}{'_hearing' if ext_key[2] else ''} already covered by the manifest -- skipping format={ext.get('format') or ext.get('extension') or '?'}")
             ext["_selected"] = selected
             fake = Stream(
                 type="subtitle",
@@ -573,6 +584,7 @@ class BaseMediaDownloader:
             forced=bool(track.get("forced")),
             cc=bool(track.get("cc")),
             sdh=bool(track.get("sdh")),
+            hi=bool(track.get("hi")),
         )
 
     def _prepare_labels(self) -> None:
@@ -730,30 +742,40 @@ class BaseMediaDownloader:
         return ""
 
     @staticmethod
+    def _cross_source_sub_key(language: str, flags: SubFlags) -> tuple[str, bool, bool]:
+        """(language, forced, hearing) of a subtitle, to match a manifest track with an external one: cc / sdh / hi count as one."""
+        lang, names = split_lang_flags((language or "und").replace("_", "-"))
+        flags = flags | SubFlags.from_names(names)
+        return (lang.lower() or "und", flags.forced, flags.hearing_impaired)
+
+    @staticmethod
+    def _same_sub_variant(a: tuple[str, bool, bool], b: tuple[str, bool, bool]) -> bool:
+        """Same flags and same language: ``it`` matches ``it-it`` (no region on one side), ``pt-br`` never matches ``pt-pt``."""
+        if a[1:] != b[1:]:
+            return False
+        if a[0] == b[0]:
+            return True
+        base_a, _, region_a = a[0].partition("-")
+        base_b, _, region_b = b[0].partition("-")
+        return base_a == base_b and not (region_a and region_b)
+
+    @staticmethod
     def _sub_discriminator(stream) -> str:
-        if getattr(stream, "forced", False):
-            return "_forced"
-        if getattr(stream, "is_sdh", False):
-            return "_sdh"
-        if getattr(stream, "is_cc", False):
-            return "_cc"
-        return ""
+        """Canonical flag suffix (``_forced``, ``_forced_sdh``...): every flag, so two variants never share a key."""
+        return SubFlags.from_stream(stream).suffix()
 
     @staticmethod
     def _sub_stream_label(s: "Stream") -> str:
         try:
             lang_raw = s.language or "und"
-            sfx = re.search(r"[-_](forced|cc|sdh|hi)$", lang_raw, re.I)
-            lang_sfx = sfx.group(1).lower() if sfx else ""
-            forced = s.forced or lang_sfx == "forced"
-            cc = s.is_cc or lang_sfx == "cc"
-            sdh = s.is_sdh or lang_sfx == "sdh"
+            flags = SubFlags.from_stream(s) | SubFlags.from_names(split_lang_flags(lang_raw)[1])
+            forced, cc, sdh, hi = flags.forced, flags.cc, flags.sdh, flags.hi
             default = s.default and not forced
 
             lang = s.resolved_language or lang_raw or "und"
             parts = [f"[bold white]{lang}[/bold white]"]
 
-            flags = format_disposition_flags(forced=forced, sdh=sdh, cc=cc, default=default)
+            flags = format_disposition_flags(forced=forced, sdh=sdh, cc=cc, hi=hi, default=default)
             if flags:
                 parts.append(f"[bold red]{flags}[/bold red]")
 
@@ -820,6 +842,7 @@ class BaseMediaDownloader:
             "forced": s.forced,
             "sdh": s.is_sdh,
             "cc": s.is_cc,
+            "hi": s.is_hi,
             "default": s.default,
             "type": ext,
             "_selected": True,
