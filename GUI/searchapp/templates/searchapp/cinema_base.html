@@ -189,10 +189,14 @@
 		<script src="{% static 'searchapp/quality.js' %}?v={{ app_version }}"
 		        data-quality-url="{% url 'available_qualities' %}"
 		        data-download-url="{% url 'start_download' %}"
-		        data-watchlist-url="{% url 'add_to_watchlist' %}"></script>
+		        data-watchlist-url="{% url 'add_to_watchlist' %}"
+		        data-max-quality="{{ max_quality }}"
+		        data-quality-targets="{{ quality_targets }}"></script>
 		<script src="{% static 'searchapp/watchlist_picker.js' %}?v={{ app_version }}"
 		        data-watchlist-url="{% url 'add_to_watchlist' %}"
-		        data-metadata-url="{% url 'series_metadata' %}"></script>
+		        data-metadata-url="{% url 'series_metadata' %}"
+		        data-max-quality="{{ max_quality }}"
+		        data-quality-targets="{{ quality_targets }}"></script>
 		<script src="{% static 'scheduleapp/schedule.js' %}?v={{ app_version }}"
 		        data-css="{% static 'scheduleapp/schedule.css' %}?v={{ app_version }}"
 		        data-csrf="{{ csrf_token }}"
