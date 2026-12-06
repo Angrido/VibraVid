@@ -113,6 +113,16 @@ def test_count_and_size_do_not_build_the_segments():
     assert not by_id["v1"].segments_deferred and by_id["a1"].segments_deferred
 
 
+def test_comparing_streams_does_not_build_the_segments():
+    built = []
+    first, second = Stream(type="video"), Stream(type="video")
+    second.drm = first.drm
+    for stream in (first, second):
+        stream.defer_segments(lambda: built.append(True) or [])
+    assert first == second and second in [first]
+    assert built == [] and first.segments_deferred and second.segments_deferred
+
+
 def test_live_manifest_keeps_its_segments():
     streams = _parse(_SINGLE_PERIOD.format(type="dynamic"))
     assert streams and not any(s.segments_deferred for s in streams)

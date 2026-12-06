@@ -423,7 +423,7 @@ class Stream:
     codec_private_data: bytes | None = None
 
     playlist_url: str | None = None
-    segments: list[Segment] = field(default_factory=list)
+    segments: list[Segment] = field(default_factory=list, compare=False)
 
     selected: bool = False
     duration: float = 0.0

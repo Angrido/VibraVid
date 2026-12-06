@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from VibraVid.core.ui.tracker import context_tracker
+from VibraVid.core.utils.codec import is_audio_codec_label
 from VibraVid.core.utils.selector import split_filter_groups
 from VibraVid.utils import config_manager
 
@@ -27,7 +28,9 @@ class RunPlanError(ValueError):
 def normalize_lang_list(spec: str) -> str:
     """Accept comma-separated plain language lists ("it,en") as the "it|en" the track filters expect."""
     spec = str(spec)
-    return spec if any(c in spec for c in "=:;|") else "|".join(t for t in re.split(r"[,|\s]+", spec) if t)
+    if any(c in spec for c in "=:;|") or ("," in spec and is_audio_codec_label(spec.split(",", 1)[1])):
+        return spec
+    return "|".join(t for t in re.split(r"[,|\s]+", spec) if t)
 
 
 def _filter_problem(kind: str) -> Callable[[Any], str | None]:
