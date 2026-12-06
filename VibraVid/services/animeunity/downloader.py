@@ -74,7 +74,7 @@ def download_episode(obj_episode, index_select, scrape_serie, video_source, seas
     if not mp4_url and not hls_source:
         if primary:
             hls_source = _vixcloud_playlist(scrape_serie, videos[primary])
-        else:
+        if not hls_source:
             try:
                 video_source.get_embed(obj_episode.id, not DOWNOAD_HLS)
                 if video_source.master_playlist:

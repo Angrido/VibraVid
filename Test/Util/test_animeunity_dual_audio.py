@@ -114,3 +114,30 @@ def test_manual_track_mode_keeps_one_language(monkeypatch):
     _scrape, hls, mp4 = _run_episode(monkeypatch, ["it", "ja"], manual=True)
     hls.assert_not_called()
     mp4.assert_called_once()
+
+
+def test_without_mp4_and_episode_page_the_embed_api_still_gives_the_playlist(monkeypatch):
+    scrape = SimpleNamespace(
+        series_name="jojo", is_series=True, url="https://site.example", media_id=7808,
+        series_identity=("JoJo (2026)", None),
+        get_episode_videos=lambda _i: {"ita": 110298},
+        get_video_url=mock.MagicMock(return_value=None),
+    )
+    video_source = mock.MagicMock(master_playlist="https://vix/embed.m3u8", headers={"Referer": "embed"})
+    hls = mock.MagicMock()
+    monkeypatch.setattr(au, "DOWNOAD_HLS", True)
+    monkeypatch.setattr(au, "wanted_audio_languages", lambda: ["it"])
+    monkeypatch.setattr(au, "_vixcloud_playlist", lambda *_: None)
+    monkeypatch.setattr(au, "HLS_Downloader", hls)
+    monkeypatch.setattr(au, "map_episode_path", lambda **_: ([], "ep"))
+    monkeypatch.setattr(au, "anime_folder", lambda *_: "out")
+    monkeypatch.setattr(au, "start_message", lambda: None)
+    monkeypatch.setattr(au, "print_episode_header", lambda *a, **k: None)
+    monkeypatch.setattr(au.os_manager, "get_sanitize_path", lambda p: p)
+    monkeypatch.setattr(au.os_manager, "create_path", lambda *_: None)
+    monkeypatch.setattr(au.context_tracker, "manual_tracks", False, raising=False)
+
+    au.download_episode(SimpleNamespace(id=89502, number="1"), 0, scrape, video_source)
+
+    video_source.get_embed.assert_called_once_with(89502, False)
+    assert hls.call_args.kwargs["m3u8_url"] == "https://vix/embed.m3u8"
