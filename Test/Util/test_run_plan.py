@@ -118,6 +118,14 @@ def test_cli_apply_writes_context_defaults_for_flags_not_given(parse, clean_over
     context_tracker.no_concurrent = False
 
 
+def test_thread_apply_clears_download_choices_it_was_not_given():
+    context_tracker.audio_filter, context_tracker.video_quality = "jpn", "720p"
+    with RunPlan.from_mapping({"manual_tracks": True}).check().apply():
+        assert context_tracker.audio_filter is None and context_tracker.video_quality is None
+    assert (context_tracker.audio_filter, context_tracker.video_quality) == ("jpn", "720p")
+    context_tracker.audio_filter = context_tracker.video_quality = None
+
+
 def test_thread_apply_restores_and_stays_in_its_thread():
     seen = {}
 

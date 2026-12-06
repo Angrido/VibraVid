@@ -283,7 +283,7 @@ class RunPlan:
                 continue
             if option.dest in self.values:
                 out[option.context] = self.values[option.dest]
-            elif self.from_cli and (option.flag or option.values_flags):
+            elif self.from_cli == bool(option.flag or option.values_flags):
                 out[option.context] = option.context_default
         return out
 
