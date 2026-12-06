@@ -376,7 +376,7 @@
   "Quality": "Qualità",
   "Video quality": "Qualità video",
   "Check qualities": "Controlla le qualità",
-  "Up to 1080p. Unavailable qualities can be monitored in Watchlist.": "Fino a 1080p. Le qualità non disponibili si possono monitorare nella Watchlist.",
+  "Up to {height}p. Unavailable qualities can be monitored in Watchlist.": "Fino a {height}p. Le qualità non disponibili si possono monitorare nella Watchlist.",
   "Choose tracks manually": "Scegli le tracce manualmente",
   "This provider checks audio when the video is prepared. Missing selected audio stops that video.": "Questo provider controlla l'audio quando il video viene preparato. Se manca l'audio selezionato, quel video si ferma.",
   "Source audio:": "Audio della fonte:",
@@ -688,5 +688,6 @@
   "Could not read this log file.": "Impossibile leggere questo file di log.",
   "Already being downloaded by Sonarr/Radarr, so VibraVid left it alone.": "Già in download in Sonarr/Radarr: VibraVid non lo ha toccato.",
   "Mark as seen": "Segna come visto",
-  "This page has expired. Open the title again from the search results.": "Questa pagina è scaduta. Apri di nuovo il titolo dai risultati della ricerca."
+  "This page has expired. Open the title again from the search results.": "Questa pagina è scaduta. Apri di nuovo il titolo dai risultati della ricerca.",
+  "Choose a quality up to {height}p.": "Scegli una qualità fino a {height}p."
 }

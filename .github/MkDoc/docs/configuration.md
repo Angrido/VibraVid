@@ -197,6 +197,17 @@ Defaults: `movie_format` = `"%(title_name) (%(title_year))/%(title_name) (%(titl
 
 Tokens that can't be resolved (no TMDB key, `absolute` on non-anime) are removed together with any surrounding `[]`/`()`.
 
+### Anime folders (AnimeUnity, AnimeWorld)
+
+Every season, part and dub of a show lands in one `Title (Year)` folder, named after TMDB (or IMDb without a TMDB key) through the MAL/AniList crosswalk (`ARR.anime_id_crosswalk_enabled`); the year goes in `%(series_year)` when `episode_format` has it, otherwise it is appended to `%(series_name)`.
+
+- **Seasons**: `Vinland Saga 2` is written as `Vinland Saga (2019)/S02/...`.
+- **Parts**: a `Part 2` continues its season, e.g. Mushoku Tensei Part 2 starts at `S01E12`.
+- **Specials/OVA** the crosswalk places in TMDB season 0 go in `S00`. Their number is the next free one, kept in `S00/.vibravid_specials.json` so a second download reuses the same file.
+- **Not in the crosswalk**: the site's own title without `(ITA)`, with the year the site reports.
+
+Folders written by older versions (`overgeared`, `Vinland Saga 2 (ITA)`) are never renamed: move them by hand once.
+
 **`song_format`** (default `"%(album)/%(track_number:02d). %(title)"` -> `Discovery/01. One More Time.mp3`): `%(artist)`, `%(artist_slug)`, `%(album)`, `%(album_slug)`, `%(title)`, `%(title_slug)`, `%(year)` (omitted if unavailable), `%(track_number:FORMAT)`.
 
 **`tag_format`** (default `"[VibraVid]"`): prefix written in the `title` and `comment` tags (`[VibraVid] Inception`), both by the final retag and the merge `-metadata` flags. `""` disables tagging; any other text replaces the prefix.
@@ -222,6 +233,7 @@ segment_delay_seconds = 0
 segment_delay_jitter_seconds = 0
 subtitle_resolve_workers = 4
 select_video = "best"
+max_quality = 1080
 select_audio = "ita|eng"
 select_subtitle = "ita|eng"
 extract_embedded_cc = false
@@ -278,6 +290,8 @@ temp_root = ""
 
 Native `key=value` filters combine constraints with `:`: `r=` resolution, `c=` codec, `b=` bitrate, `i=` manifest id (regex), `f=` fallback (`best`/`worst`/`all`), e.g. `"r=1080:c=hvc1:f=best"`.
 
+`max_quality` (default `1080`, a pixel height: `1440` = 2K, `2160` = 4K) is the highest quality the GUI and Watchlist quality pickers offer. It only limits a quality you pick by hand: `select_video = "best"` still takes the highest the source has. A Watchlist title saved at a quality above a lowered `max_quality` is not downloaded and says so in its status.
+
 **Audio**
 
 | Value | Description | If not found |
@@ -291,10 +305,21 @@ Native `key=value` filters combine constraints with `:`: `r=` resolution, `c=` c
 | `"ita\|best"`, `"ita\|best,AAC"` | Language (+ codec) with fallback | Falls back to best |
 | `"b=64-192:f=best"` | Bitrate range (kbps) | Ignores range |
 | `"1ita\|2eng"` | Numbered slots, exclusive priority | Skips the whole download |
+| `"ita\|eng,AAC;ger,EAC3"` | Several filters separated by `;`, each one with its own codec: Italian and English in AAC, German in E-AC-3 | Per group: see below |
 | `"ita_ad"` | The audio description (narration for the visually impaired) of that language | Falls back to best (nothing in strict mode) |
 | `"false"` | Skip audio | n/a |
 
 Same native keys as video plus `l=` language, e.g. `"l=ita:c=aac:f=best"`.
+
+**Groups with `;`**: every group is a complete filter, written like the values above, and the tracks of all the groups are downloaded together. A group that names languages looks only at those languages, so `"ger,EAC3"` never takes the E-AC-3 of another language.
+
+| Value | Downloads |
+|-------|-----------|
+| `"ita\|eng,AAC;ger,EAC3"` | Italian and English in AAC, German in E-AC-3 |
+| `"ita,AAC;ger"` | Italian in AAC, the best German track (any codec) |
+| `"l=ita\|eng:c=aac;l=ger:c=ec-3"` | The same as the first row, with the native keys |
+
+If a group's language is in the title but not in its codec, the best track of that language is taken (with `--skip-no-match` / strict mode the download is skipped instead). If the language is not in the title at all, that group adds nothing and the other groups are downloaded. The tracks are written in the order the groups name their languages. With `-sa` / `--audio` put the value in quotes: `-sa "ita|eng,AAC;ger,EAC3"`.
 
 An audio description is detected the same way in HLS (`CHARACTERISTICS="public.accessibility.describes-video"` or a name such as "Audio Description"), DASH (`Role` or `Accessibility` `description` / AudioPurpose 1), ISM (name) and custom manifests. A plain language request (`"ita"`) always takes the main audio, even when the description has a higher bitrate, and the description goes after the main audio in the output file so it never becomes the default track. It is titled `Italian [AD]` and saved as `<name>.ita_ad.m4a`.
 
@@ -332,6 +357,7 @@ param_audio = ["-c:a", "libopus", "-b:a", "128k"]
 param_song = []
 param_final = ["-c", "copy"]
 subtitle_disposition_language = "it-it_forced"
+default_subtitle_type = ""
 merge_audio = true
 merge_subtitle = true
 force_subtitle = "auto"
@@ -351,6 +377,7 @@ extension = "mkv"
 | `param_final` | `["-c", "copy"]` | Final FFmpeg parameters; when set, takes precedence over `param_video`/`param_audio` |
 | `merge_audio`, `merge_subtitle` | `true` | Merge all audio / subtitle tracks into the output file |
 | `subtitle_disposition_language` | `"it-it_forced"` | Subtitle track to mark default/forced |
+| `default_subtitle_type` | `""` | Subtitle types that can take the *default* flag, in order: `forced`, `normal`, `sdh` (`cc` counts as `sdh`), e.g. `["normal", "sdh"]`. The first track of the first type the title has gets the flag. With `subtitle_disposition_language` only the tracks in that language count (its first track is the fallback); without it a forced track counts only in the language of the default audio. The chosen track keeps its forced / hearing-impaired flags. An unknown word is ignored with a warning. Empty: only `subtitle_disposition_language` decides |
 | `mux_dtsx` | `false` | Keep DTS:X/Atmos-lossless audio instead of dropping it at selection (ffmpeg can't demux DTS:X: needs mkvmerge) |
 | `normalize_timestamps` | `true` | After the merge, re-mux each downloaded fMP4 track with ffmpeg (`-c copy`) to reset its fragment timestamps. It is a full extra pass over the file (about 20 s for 9 GB). `false` skips it: use it with the streaming mux, where the output is already written. The cheap in-place rebase and the fix applied during the final join are not affected |
 | `extension` | `"mkv"` | Output container: `"mkv"` or `"mp4"` (CLI overrides per run) |
