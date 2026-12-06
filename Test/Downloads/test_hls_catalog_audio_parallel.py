@@ -43,3 +43,29 @@ def test_audio_tracks_without_single_audio_keep_the_second_pass():
     dl._promote_single_audio_tracks()
     assert dl.other_tracks == [plain]
     assert [s.type for s in dl.media_downloader.streams if not s.is_external] == ["video"]
+
+
+def test_rest_of_the_start_sees_the_promoted_audio(monkeypatch):
+    from VibraVid.core.downloader import hls
+
+    jpn = {"type": "audio", "language": "ja", "url": "https://vix/jpn_480p.m3u8", "headers": {}, "single_audio": True}
+    dl = _downloader([jpn])
+    md = dl.media_downloader
+    md.parse_stream = lambda **_: md.streams
+    md.raw_m3u8 = None
+    logged = []
+    dl.m3u8_url, dl.m3u8_content, dl.headers, dl.has_drm, dl.ad_decision_fn = "https://vix/ita.m3u8", None, {}, False, None
+    dl.custom_filters, dl.embedded_audio_language, dl.display_selected_only, dl.hls_enc_override = {}, "it", False, None
+    dl.chapters, dl.key, dl.license_request_fn = [], None, None
+    dl._precheck = lambda _url: None
+    dl._new_media_downloader = lambda *a, **k: md
+    dl._update_status = lambda _text: None
+    dl._no_match_result = lambda: None
+    dl._collect_embedded_cc = lambda _streams: []
+    dl._collect_drm_from_streams = lambda _streams: {}
+    dl._log_tracks_json = lambda streams, *_: logged.append(list(streams))
+    dl._skip_download_result = lambda: "skipped"
+    monkeypatch.setattr(hls.context_tracker, "skip_download", True, raising=False)
+
+    assert dl.start() == "skipped"
+    assert [(s.language, s.is_external) for s in logged[0] if s.type == "audio"] == [("ja", False)]
