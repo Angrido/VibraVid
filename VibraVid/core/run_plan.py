@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from VibraVid.core.ui.tracker import context_tracker
+from VibraVid.core.utils.selector import split_filter_groups
 from VibraVid.utils import config_manager
 
 logger = logging.getLogger(__name__)
@@ -26,13 +27,19 @@ class RunPlanError(ValueError):
 def normalize_lang_list(spec: str) -> str:
     """Accept comma-separated plain language lists ("it,en") as the "it|en" the track filters expect."""
     spec = str(spec)
-    return spec if any(c in spec for c in "=:") else "|".join(t for t in re.split(r"[,|\s]+", spec) if t)
+    return spec if any(c in spec for c in "=:;|") else "|".join(t for t in re.split(r"[,|\s]+", spec) if t)
 
 
 def _filter_problem(kind: str) -> Callable[[Any], str | None]:
     """Validator for a -sv/-sa/-ss value: the native key=value form must use known keys and sane values."""
     def check(value: Any) -> str | None:
-        text = str(value).strip()
+        for group in split_filter_groups(value):
+            problem = _group_problem(group)
+            if problem:
+                return problem
+        return None
+
+    def _group_problem(text: str) -> str | None:
         if "=" not in text:
             return None
         for seg in text.split(":"):
@@ -49,8 +56,8 @@ def _filter_problem(kind: str) -> Callable[[Any], str | None]:
                 return f"b={val} in {text!r} is not a kbps range (e.g. b=1000-8000, b=-8000)"
             if key in ("f", "for") and val.lower() not in ("best", "worst", "all"):
                 return f"f={val} in {text!r} must be best, worst or all"
-        if kind != "video" and any(seg.split("=", 1)[0].strip() in ("r", "res", "b", "bitrate") for seg in text.split(":") if "=" in seg):
-            return f"{text!r}: r= and b= only apply to video (-sv)"
+            if kind != "video" and key in ("r", "res"):
+                return f"{text!r}: r= only applies to video (-sv)"
         return None
 
     return check

@@ -67,6 +67,22 @@ def test_valid_video_filters_pass(parse, spec):
     RunPlan.from_args(parse("-sv", spec)).check()
 
 
+@pytest.mark.parametrize("spec", ["b=64-192:f=best", "ita|eng,AAC;ger,EAC3", "ita|eng,AAC;l=ger:c=eac3"])
+def test_valid_audio_filters_pass_unchanged(parse, spec):
+    plan = RunPlan.from_args(parse("-sa", spec)).check()
+    assert plan.values == {"audio": spec}
+
+
+def test_a_height_is_refused_for_audio(parse):
+    with pytest.raises(RunPlanError, match="r= only applies to video"):
+        RunPlan.from_args(parse("-sa", "r=1080")).check()
+
+
+def test_each_filter_group_is_checked_on_its_own(parse):
+    with pytest.raises(RunPlanError, match="unknown key 'zz'"):
+        RunPlan.from_args(parse("-sa", "ita,AAC;l=ger:zz=1")).check()
+
+
 def test_a_height_with_p_is_refused_in_the_native_form(parse):
     with pytest.raises(RunPlanError, match="r=1080p"):
         RunPlan.from_args(parse("-sv", "r=1080p")).check()
