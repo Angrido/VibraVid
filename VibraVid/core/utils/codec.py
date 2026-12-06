@@ -285,6 +285,10 @@ def get_codec_token(user_codec: str, stream_type: str) -> str:
     return table.get(c, user_codec)
 
 
+def is_audio_codec_label(label: str) -> bool:
+    return (label or "").strip().lower() in _AUDIO_CODEC_TOKEN
+
+
 def _lookup(codec_map: dict, codec_str: str) -> str:
     """Exact match, then prefix match (e.g. 'avc1.640028' → 'H.264')."""
     if not codec_str:
