@@ -229,23 +229,23 @@ def test_a_value_changed_after_the_override_is_saved(conf, monkeypatch):
     assert tomllib.loads(_read(tmp_path / "config.toml"))["OUTPUT"]["root_path"] == "/mnt/media"
 
 
-def test_cli_flags_save_only_the_persistent_ones(conf, monkeypatch):
+def test_cli_flags_apply_to_the_run_and_leave_config_toml_untouched(conf, monkeypatch):
     from types import SimpleNamespace
 
     from VibraVid.cli import run
+    from VibraVid.core import run_plan
 
     tmp_path, manager = conf
     manager._load_config()
-    monkeypatch.setattr(run, "config_manager", manager)
+    monkeypatch.setattr(run_plan, "config_manager", manager)
+    before = _read(tmp_path / "config.toml")
 
     run.apply_config_updates(SimpleNamespace(audio="eng", video="720p", extension="mp4"))
 
-    saved = tomllib.loads(_read(tmp_path / "config.toml"))
-    assert saved["PROCESS"]["extension"] == "mp4"
-    assert saved["DOWNLOAD"]["select_audio"] == "ita|eng"
-    assert "select_video" not in saved["DOWNLOAD"]
-    assert manager.config.get("DOWNLOAD", "select_audio") == "eng"  # still applied to this run
+    assert _read(tmp_path / "config.toml") == before
+    assert manager.config.get("DOWNLOAD", "select_audio") == "eng"
     assert manager.config.get("DOWNLOAD", "select_video") == "720p"
+    assert manager.config.get("PROCESS", "extension") == "mp4"
 
 
 def test_save_login_drops_removed_keys_and_ignores_none(conf):
