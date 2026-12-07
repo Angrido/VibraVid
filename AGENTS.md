@@ -42,8 +42,8 @@ Muxing/retag tests need `ffmpeg`/`ffprobe`/`mkvpropedit` on PATH. Tests never do
 - New `.py` files start with a creation-date comment `# DD.MM.YY` (e.g. `# 21.11.26`), like every existing file.
 - Commit subject `[Area] Verb ...` (`[GUI]`, `[Velora]`, `[ARR]`, `[Docs]`, `[Test]`, `[CI]`...). The verb drives the
   automatic version bump: `Add/Introduce/Implement/Support/Allow/Enable/New` = minor, `BREAKING` = major, else patch.
-- A commit written by an agent ends with `Co-Authored-By: Lucio Gigliofiorito <lucio.g95@outlook.com>` (the
-  maintainer), next to the agent's own attribution line.
+- Commits are authored by the maintainer, Lucio Gigliofiorito <lucio.g95@outlook.com>, and carry no trailers
+  (no `Co-Authored-By`, no tool or session signature).
 - Never edit the version by hand (`pyproject.toml`, `VibraVid/utils/upload/version.py`): CI bumps it on `main`.
 - Comments and docstrings explain *why*; user-facing docs live in `.github/MkDoc/docs/` and must follow behaviour changes.
 
