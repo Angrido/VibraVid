@@ -67,7 +67,6 @@ class WorkerMixin:
                 self._process_decrypt_item(ctx, item, live_decryption)
             except Exception as exc:
                 self._record_decrypt_error(ctx, exc)
-                ctx.decrypt_queue.task_done()
 
     def _process_decrypt_item(self, ctx: "_SegmentDownloadContext", item: dict, live_decryption: bool) -> None:
         """Route one completed segment to its live decrypt / live merge path, if any."""
