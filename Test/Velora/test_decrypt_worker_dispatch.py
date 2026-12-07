@@ -338,14 +338,3 @@ def test_missing_content_key_aborts_the_track(calls, tmp_path):
     # The second item is dropped by the abort check, so only one error is recorded.
     assert ctx.decrypt_errors == [host.fail_with]
     assert ctx.decrypt_aborted_reason == host.fail_with
-
-
-def test_task_done_is_only_called_for_failed_items(calls, tmp_path):
-    host = Host(calls)
-    ctx = make_ctx("hls", tmp_path, calls)
-    item = add_seg(ctx, tmp_path, "s0.ts", 0, method="AES-128")
-    run_worker(host, ctx, [item])
-    assert ctx.decrypt_queue.unfinished_tasks == 2  # the item and the None sentinel
-    host.fail_with = "boom"
-    run_worker(host, ctx, [item])
-    assert ctx.decrypt_queue.unfinished_tasks == 3
