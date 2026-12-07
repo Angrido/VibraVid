@@ -102,12 +102,16 @@ def run_worker(host, ctx, items, live_decryption=True):
 def test_ignored_items(calls, tmp_path):
     host = Host(calls)
     ctx = make_ctx("hls", tmp_path, calls)
-    empty = tmp_path / "empty.ts"
-    empty.write_bytes(b"")
+    # Registered AES-128 segments: only the missing/empty file checks keep them from being decrypted.
+    missing = add_seg(ctx, tmp_path, "missing.ts", 0, method="AES-128")
+    Path(missing["path"]).unlink()
+    empty = add_seg(ctx, tmp_path, "empty.ts", 1, method="AES-128", data=b"")
     orphan = tmp_path / "orphan.ts"
     orphan.write_bytes(b"x")
-    run_worker(host, ctx, [{}, {"path": ""}, {"path": str(tmp_path / "missing.ts")}, {"path": str(empty)}, {"path": str(orphan)}])
+    run_worker(host, ctx, [{}, {"path": ""}, missing, empty, {"path": str(orphan)}])
+    # Ignored, not failed: nothing reaches decrypt_errors (and so the track's error limit).
     assert calls == []
+    assert ctx.decrypt_errors == []
 
 
 @pytest.mark.parametrize("stop, aborted", [(True, None), (False, "earlier error")])
@@ -118,6 +122,7 @@ def test_stopped_or_aborted_track_skips_everything(calls, tmp_path, stop, aborte
         ctx.decrypt_stop.set()
     run_worker(host, ctx, [add_seg(ctx, tmp_path, "s0.ts", 0, method="AES-128")])
     assert calls == []
+    assert ctx.decrypt_errors == []
 
 
 # ── HLS
@@ -135,6 +140,7 @@ def test_skipped_non_aes_segments_are_left_alone(calls, tmp_path):
     ctx = make_ctx("dash", tmp_path, calls, needs_dash_clear_merge=True)
     run_worker(host, ctx, [{**add_seg(ctx, tmp_path, "s0.mp4", 0), "skipped": True}])
     assert calls == []
+    assert ctx.decrypt_errors == []
 
 
 @pytest.mark.parametrize("merger", [True, False])
@@ -150,6 +156,7 @@ def test_hls_without_live_support_waits_for_the_batch_decrypt(calls, tmp_path):
     ctx = make_ctx("hls", tmp_path, calls)
     run_worker(host, ctx, [add_seg(ctx, tmp_path, "s0.mp4", 0, method="SAMPLE-AES"), add_seg(ctx, tmp_path, "s1.ts", 1)])
     assert calls == []
+    assert ctx.decrypt_errors == []
 
 
 def test_hls_sample_aes_live_uses_the_shared_init(calls, tmp_path, monkeypatch):
@@ -181,6 +188,7 @@ def test_dash_without_live_decrypt_does_nothing(calls, tmp_path):
     ctx = make_ctx("dash", tmp_path, calls)
     run_worker(host, ctx, [add_seg(ctx, tmp_path, "s0.mp4", 0)])
     assert calls == []
+    assert ctx.decrypt_errors == []
 
 
 def test_dash_self_initializing_segments_decrypt_without_init(calls, tmp_path):
@@ -306,6 +314,7 @@ def test_ism_without_key_or_live_decrypt_does_nothing(calls, tmp_path, key, live
     ctx = make_ctx("ism", tmp_path, calls)
     run_worker(host, ctx, [add_seg(ctx, tmp_path, "f0.mp4", 0)], live_decryption=live)
     assert calls == []
+    assert ctx.decrypt_errors == []
 
 
 # ── Errors

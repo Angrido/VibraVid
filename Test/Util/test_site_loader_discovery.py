@@ -5,6 +5,7 @@ and how every kind of broken or unusual service folder is reported."""
 
 import logging
 import os
+import stat
 import types
 
 import pytest
@@ -69,6 +70,10 @@ def test_custom_source_is_parsed_sorted_and_renumbered(env, monkeypatch, caplog)
     make_service(src, "zeta", 'indice = 9\n_useFor = "Anime"\n')
     make_service(src, "alpha", "indice=4\n_useFor='Film_Serie'\n\ndef register_cli_args(parser):\n    pass\n")
     make_service(src, "_helper", "indice = 0\n")
+    # Not services: plain files (the real services/ folder has AGENTS.md), caches and dot folders with sub-folders.
+    (src / "AGENTS.md").write_text("# agents\n", encoding="utf-8")
+    for folder in ("__pycache__/sub", ".git/objects", ".github/workflows"):
+        (src / folder).mkdir(parents=True)
     caplog.set_level(logging.DEBUG, logger=site_loader.__name__)
 
     loaded = load(monkeypatch, ["", "  ", str(src)])
@@ -308,3 +313,55 @@ def test_binary_installation_reads_the_bundled_services(env, monkeypatch):
     assert [(lazy.module_name, lazy.base_path) for lazy in loaded.values()] == [
         ("packed", os.path.join(str(bundle), "VibraVid", "services"))
     ]
+
+
+def test_broken_first_copy_lets_the_next_source_load(env, monkeypatch, caplog):
+    first, second = env.root / "one", env.root / "two"
+    make_service(first, "shared", "indice = 1\n")  # no _useFor: not loaded
+    make_service(second, "shared", 'indice = 5\n_useFor = "Anime"\n')
+
+    loaded = load(monkeypatch, [str(first), str(second)])
+
+    assert summary(loaded) == [("shared_search", "shared", 0, "Anime", str(second), str(second), False)]
+    assert env.console.lines == ["[red]Error: Module 'shared' is missing '_useFor' declaration[/red]"]
+
+
+# ── Index rewrite guards (default source only)
+
+def test_compiled_default_service_out_of_place_is_not_rewritten(env, monkeypatch):
+    base = env.root / "default"
+    make_service(base, "aaa", 'indice = 0\n_useFor = "Serie"\n')
+    make_compiled(base, "binsvc")
+    entry = base / "binsvc" / "cp313-win_amd64" / "binsvc.pyd"
+    entry.write_bytes(b"\0")
+
+    def fake_load(self, qualified):
+        module = types.ModuleType(qualified)
+        module.indice, module._useFor = 5, "Tor"
+        return module
+
+    monkeypatch.setattr(site_loader.CompiledService, "find_entry", lambda self: str(entry))
+    monkeypatch.setattr(site_loader.CompiledService, "load", fake_load)
+
+    loaded = load(monkeypatch, ["default"])
+
+    # binsvc moves from 5 to 1, but it has no __init__.py to rewrite: no warning, nothing created.
+    assert [(lazy.module_name, lazy.indice) for lazy in loaded.values()] == [("aaa", 0), ("binsvc", 1)]
+    assert env.console.lines == []
+    assert not (base / "binsvc" / "__init__.py").exists()
+
+
+def test_read_only_init_out_of_place_warns_and_still_loads(env, monkeypatch):
+    base = env.root / "default"
+    make_service(base, "aaa", 'indice = 0\n_useFor = "Serie"\n')
+    init = make_service(base, "locked", 'indice = 3\n_useFor = "Anime"\n')
+    os.chmod(init, stat.S_IREAD)
+    try:
+        loaded = load(monkeypatch, ["default"])
+    finally:
+        os.chmod(init, stat.S_IREAD | stat.S_IWRITE)
+
+    assert [(lazy.module_name, lazy.indice) for lazy in loaded.values()] == [("aaa", 0), ("locked", 1)]
+    assert len(env.console.lines) == 1
+    assert env.console.lines[0].startswith("[yellow]Warning: Could not update indice in locked: ")
+    assert init.read_text(encoding="utf-8").startswith("indice = 3")

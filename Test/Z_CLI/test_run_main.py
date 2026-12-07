@@ -48,6 +48,10 @@ def env(monkeypatch):
         close_console=True,
         menu=["0"],
         answers=["n"],
+        tracker=types.SimpleNamespace(cdm_override=None),
+        auto_check=False,
+        pending_update=None,
+        hook_contexts={"post_run": {"from": "post_run"}},
     )
 
     def rec(name, result=None):
@@ -58,14 +62,14 @@ def env(monkeypatch):
 
     monkeypatch.setattr(run, "load_search_functions", lambda: {"fakesite": state.site})
     monkeypatch.setattr(run, "setup_logger", rec("setup_logger"))
-    monkeypatch.setattr(run, "context_tracker", types.SimpleNamespace(cdm_override=None))
+    monkeypatch.setattr(run, "context_tracker", state.tracker)
     monkeypatch.setattr(run, "check_for_updates", rec("check_for_updates", lambda: state.update_info))
     monkeypatch.setattr(run, "_show_update_notice", rec("update_notice"))
-    monkeypatch.setattr(run, "auto_check_enabled", lambda: False)
+    monkeypatch.setattr(run, "auto_check_enabled", lambda: state.auto_check)
     monkeypatch.setattr(run, "_startup_prefetch", types.SimpleNamespace(
         start_update_check=rec("start_update_check"),
         start_vault_warm=rec("start_vault_warm"),
-        collect=rec("collect"),
+        collect=rec("collect", lambda: state.pending_update),
     ))
     monkeypatch.setattr(run, "show_dependencies", rec("show_dependencies"))
     monkeypatch.setattr(run, "handle_queue_dispatch", rec("queue", lambda: state.queue))
@@ -99,11 +103,11 @@ def env(monkeypatch):
     monkeypatch.setattr(run, "force_exit", rec("force_exit"))
     monkeypatch.setattr(run.equivalent_command_builder, "log_equivalent_command", rec("equivalent_command"))
     monkeypatch.setattr(run, "config_manager", types.SimpleNamespace(
-        config=types.SimpleNamespace(get_bool=lambda *a: state.close_console)
+        config=types.SimpleNamespace(get_bool=rec("get_bool", lambda: state.close_console))
     ))
     monkeypatch.setattr(run, "get_log_file_path", lambda: "run.log")
     monkeypatch.setattr(run, "get_written_exports", lambda: ["out.json"])
-    monkeypatch.setattr(run, "get_last_hook_context", lambda name: {"from": name} if name == "post_run" else None)
+    monkeypatch.setattr(run, "get_last_hook_context", lambda name: state.hook_contexts.get(name))
     return state
 
 
@@ -339,3 +343,133 @@ def test_generic_help_lists_other_sites_options(env, monkeypatch, capsys):
     assert exc.value.code == 0
     out = capsys.readouterr().out
     assert "--fake-opt" in out and "--search" in out
+
+
+# ── Effects of a normal run (the stubs above record them; these pin them)
+
+def test_normal_run_prepares_everything_in_order(env, monkeypatch):
+    run_main(monkeypatch, "-s", "x")
+    seq = names(env)
+    assert call_of(env, "setup_logger") == ((), {"no_log": False})
+    assert env.tracker.hide_manifest_info is False
+    assert seq.index("init_paths") < seq.index("auto_update_binaries") < seq.index("hooks") < seq.index("start_message")
+    assert env.calls[seq.index("hooks")] == ("hooks", ("pre_run",), {})
+    assert seq.index("start_message") < seq.index("start_vault_warm") < seq.index("git_update") < seq.index("apply_config")
+    assert seq.index("apply_config") < seq.index("apply_limits") < seq.index("report_cdm") < seq.index("import")
+    assert call_of(env, "apply_limits")[0] == call_of(env, "apply_config")[0]
+    assert env.tracker.site_options == {"drm": None}
+
+
+def test_no_log_and_no_manifest_info_reach_logger_and_tracker(env, monkeypatch):
+    run_main(monkeypatch, "--no-log", "--no-manifest-info", "--dep")
+    assert call_of(env, "setup_logger") == ((), {"no_log": True})
+    assert env.tracker.hide_manifest_info is True
+
+
+def test_check_update_forces_a_fresh_check(env, monkeypatch):
+    run_main(monkeypatch, "--check-update")
+    assert call_of(env, "check_for_updates") == ((), {"force": True})
+
+
+@pytest.mark.parametrize("argv, auto_check, started", [
+    ((), True, True),
+    (("--skip-update-check",), True, False),
+    ((), False, False),
+])
+def test_background_update_check_starts_only_when_enabled(env, monkeypatch, argv, auto_check, started):
+    env.auto_check = auto_check
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True, raising=False)
+    run_main(monkeypatch, *argv, "--dep")
+    assert ("start_update_check" in names(env)) is started
+
+
+@pytest.mark.parametrize("branch, later", [("imported", ["down", "remote"]), ("down", ["remote"])])
+def test_a_handled_direct_download_stops_the_next_ones(env, monkeypatch, branch, later):
+    setattr(env, branch, (True, True))
+    with pytest.raises(SystemExit):
+        run_main(monkeypatch)
+    assert not set(later) & set(names(env))
+
+
+def test_direct_downloads_run_in_order_when_none_handles_the_run(env, monkeypatch):
+    run_main(monkeypatch, "-s", "x")
+    seq = names(env)
+    assert seq.index("import") < seq.index("down") < seq.index("remote") < seq.index("direct_site")
+
+
+def test_only_given_selections_are_passed(env, monkeypatch):
+    run_main(monkeypatch, "-s", "x", "-S", "2")
+    assert call_of(env, "direct_site")[0][4] == {"season": "2"}
+    assert call_of(env, "run_function")[1] == {"search_terms": "x", "selections": {"season": "2"}}
+
+
+# ── close_console: read from config.toml only by the interactive menu
+
+def test_menu_reads_close_console_from_config(env, monkeypatch):
+    run_main(monkeypatch, "-s", "x")
+    assert call_of(env, "get_bool")[0] == ("DEFAULT", "close_console")
+    assert names(env).index("get_bool") < names(env).index("menu")
+
+
+@pytest.mark.parametrize("argv, direct", [
+    (("--global", "-s", "x"), False),
+    (("-i", "fakesite", "-s", "x"), True),
+    (("-UP",), False),
+    (("--close-console", "false"), False),
+])
+def test_close_console_config_not_read_outside_the_menu_or_when_given(env, monkeypatch, argv, direct):
+    # Before the split it was read right after the direct downloads; the menu is now its only reader.
+    env.direct = direct
+    run_main(monkeypatch, *argv)
+    assert "get_bool" not in names(env)
+
+
+def test_close_console_false_from_config_asks_again(env, monkeypatch):
+    env.close_console = False
+    run_main(monkeypatch, "-s", "x")
+    assert call_of(env, "ask")[1] == {"choices": ["y", "n"], "default": "n"}
+    assert names(env).count("menu") == 1
+
+
+# ── Menu choice
+
+def test_menu_site_choice_sets_the_site_and_its_options(env, monkeypatch):
+    run_main(monkeypatch, "-s", "x")
+    assert env.tracker.cli_site == "0"
+    assert call_of(env, "interactive_options")[0] == ("fakesite", None)
+    seq = names(env)
+    assert seq.index("interactive_options") < seq.index("run_function")
+    assert call_of(env, "run_function")[0] == (env.site,)
+
+
+@pytest.mark.parametrize("close_console, logged", [("true", False), ("false", True)])
+def test_menu_choice_is_logged_only_when_the_menu_repeats(env, monkeypatch, caplog, close_console, logged):
+    env.menu = ["global", "0"]
+    env.answers = ["y", "n"]
+    caplog.set_level("INFO", logger=run.logger.name)
+    run_main(monkeypatch, "--close-console", close_console)
+    assert ("User selected global search from interactive menu." in caplog.text) is logged
+    assert ("User selected site '0' from interactive menu." in caplog.text) is logged
+
+
+@pytest.mark.parametrize("pending, shown", [(None, False), ({"available": True}, True)])
+def test_pending_update_notice_only_when_collected(env, monkeypatch, pending, shown):
+    env.pending_update = pending
+    run_main(monkeypatch)
+    assert call_of(env, "collect") == (("update",), {"timeout": 1})
+    assert ("update_notice" in names(env)) is shown
+
+
+# ── post_run hook context
+
+def test_post_run_hook_prefers_the_post_download_context(env, monkeypatch):
+    env.hook_contexts["post_download"] = {"from": "post_download"}
+    run_main(monkeypatch, "--dep")
+    assert env.calls[-1] == ("hooks", ("post_run",), {"context": {"from": "post_download"}})
+
+
+def test_post_run_hook_without_any_context(env, monkeypatch):
+    env.hook_contexts.clear()
+    run_main(monkeypatch, "--dep")
+    assert env.calls[-1] == ("hooks", ("post_run",), {"context": None})
