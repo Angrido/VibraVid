@@ -42,6 +42,7 @@ def test_loading_the_django_app_imports_every_module_once():
         """
     )
     result = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, timeout=180, encoding="utf-8", errors="replace")
-    assert result.returncode == 0, result.stderr[-800:]
-    assert "DUPLICATES=\n" in result.stdout + "\n"
-    assert "SAME_REGISTRY=True" in result.stdout
+    report = f"returncode={result.returncode}\n--- stdout ---\n{result.stdout[-2000:]}\n--- stderr ---\n{result.stderr[-2000:]}"
+    assert result.returncode == 0, report
+    assert "DUPLICATES=\n" in result.stdout + "\n", report
+    assert "SAME_REGISTRY=True" in result.stdout, report
