@@ -98,7 +98,11 @@ class VibraVidApp(App):
         from VibraVid.core.ui.manual_tracks import TrackSelectionError, manual_track_broker
         from VibraVid.tui.screens.tracks_modal import TrackSelectModal
 
-        if isinstance(self.screen, TrackSelectModal):
+        try:
+            if isinstance(self.screen, TrackSelectModal):
+                return
+        except RuntimeError:
+            # App is closing: screen stack is empty.
             return
         for request in manual_track_broker.list_pending():
             token, download_id = request["token"], request["download_id"]
