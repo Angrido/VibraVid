@@ -531,239 +531,277 @@ def _report_cdm_settings() -> None:
         console.print(f"[yellow]{problem}")
 
 
+def _help_site_modules(search_functions):
+    """Every site module with CLI options, so a plain --help can list them all."""
+    modules = []
+    for func in search_functions.values():
+        if not func.has_cli_args:
+            continue
+        try:
+            modules.append(func.get_module())
+        except Exception:
+            logger.debug(f"Could not load site module '{func.module_name}' to list its CLI options for --help", exc_info=True,)
+    return modules
+
+
+def _parse_args(argv, search_functions):
+    """Build the parser for this argv (site options, --help variants, --server options) and parse it."""
+    prescanned_site = _prescan_site_arg(argv)
+    help_requested = _has_help_flag(argv)
+    site_module = _resolve_site_module(prescanned_site, search_functions) if prescanned_site else None
+
+    # `-i X --help`: show ONLY that site's own options, skip the generic dump entirely.
+    if help_requested and site_module is not None and callable(getattr(site_module, "register_cli_args", None)):
+        _print_site_only_help(prescanned_site, site_module)
+
+    # Plain `--help` (no -i, or a site with nothing site-specific to show): the usual
+    # generic parser, plus every other site's options aggregated so they're discoverable.
+    extra_site_modules = _help_site_modules(search_functions) if help_requested and site_module is None else None
+
+    parser, site_option_dests = setup_argument_parser(
+        search_functions, site_module=site_module, extra_site_modules=extra_site_modules
+    )
+    if any(a == "--server" or a.startswith("--server=") for a in argv):
+        from VibraVid.remote.cli import add_remote_site_options
+        add_remote_site_options(parser, argv, prescanned_site)  # --url, --store... of a service that lives on the server
+
+    return parser.parse_args(), parser, site_option_dests, site_module
+
+
+def _print_update_check() -> None:
+    info = check_for_updates(force=True)
+    if info["error"]:
+        console.print(f"[yellow]Update check unavailable: {info['error']}[/]")
+    elif not info["available"]:
+        console.print(f"[green]VibraVid is up to date ({info['current']}).[/]")
+    else:
+        _show_update_notice(info)
+
+
+def _run_account_check(args, site_module) -> None:
+    """A service's own account check (e.g. -i dazn --check email:password): defined by the site module itself, run and exit before
+    anything else needs to start (ffmpeg checks, auto-update, interactive menu)."""
+    check_value = getattr(args, "check", None)
+    if check_value and site_module is not None:
+        check_fn = getattr(site_module, "check_account", None)
+        if callable(check_fn):
+            sys.exit(0 if check_fn(check_value) else 1)
+
+
+def _handle_standalone_commands(args, argv, search_functions, site_module) -> bool:
+    """Commands that end the run before paths and binaries are set up. True when one ran."""
+    if args.check_update:
+        _print_update_check()
+        return True
+
+    _run_account_check(args, site_module)
+
+    if not args.skip_update_check and auto_check_enabled() and sys.stdin.isatty() and sys.stdout.isatty() and not getattr(args, "tui", False):
+        _startup_prefetch.start_update_check()
+
+    if getattr(args, "tui", False):
+        _startup_prefetch.start_vault_warm()
+        from VibraVid.tui.app import main as tui_main
+
+        tui_main()
+        return True
+
+    if hasattr(args, "dep") and args.dep:
+        show_dependencies(search_functions)
+        return True
+
+    if getattr(args, "vault_import", None):
+        from VibraVid.utils.vault.importer import run_cli
+
+        sys.exit(run_cli(args.vault_import, getattr(args, "meta_site", None), args.vault_import_all, args.vault_import_dry_run))
+
+    clear_error = clear_args_error(args)
+    if clear_error:
+        console.print(f"[red]{clear_error}")
+        return True
+
+    return handle_queue_dispatch(args, argv)
+
+
+def _require_ffmpeg() -> None:
+    """Stop the run with exit code 1 when FFmpeg or FFprobe is missing."""
+    missing_tools = [name for name, path in (("FFmpeg", get_ffmpeg_path()), ("FFprobe", get_ffprobe_path())) if not path]
+    if missing_tools:
+        console.print(f"[red]Missing required dependency: {', '.join(missing_tools)}.[/red]")
+        logger.error(f"Missing required dependency: {missing_tools}")
+        raise SystemExit(1)
+
+
+def _prepare_run(args) -> None:
+    """Paths, binaries, pre-run hooks, banner and git update."""
+    _initialize_paths()
+    _require_ffmpeg()
+
+    if not (args.binary_update or args.update):
+        maybe_auto_update_binaries()
+
+    # Execute pre-run hooks with context from post-download if available, otherwise with empty context
+    execute_hooks("pre_run")
+    start_message(False, spacer=False)
+    _startup_prefetch.start_vault_warm()
+
+    # Attempt git update but continue even if it fails (e.g., no network, git not available)
+    try:
+        git_update()
+    except Exception as e:
+        logger.error(f"Error during git update: {e!s}")
+        console.log(f"[red]Error loading github: {e!s}")
+
+
+def _handle_update_commands(args) -> bool:
+    """-UP and --binary-update. True when one ran."""
+    if args.update:
+        console.print("\n[cyan]  AUTO-UPDATE MODE")
+        logger.info("User initiated auto-update via command line.")
+        if binary_update():
+            console.print("\n[green]Update process initiated successfully!")
+        else:
+            console.print("\n[yellow]Update was not performed")
+        return True
+
+    # Third-party binaries update (FFmpeg, flux, MKVToolNix, Velora)
+    if args.binary_update:
+        from VibraVid.utils.upload.update import check_all_binaries_update
+        results = check_all_binaries_update()
+        console.print(f"\n[cyan]Binary update for: [red]{', '.join(results.keys())}")
+        for tool, result in results.items():
+            style = "green" if result.get("success") else "red"
+            console.print(f"[{style}]{tool}: {result.get('message')}")
+        return True
+
+    return False
+
+
+def _apply_run_options(args, parser, site_option_dests, site_module) -> str | None:
+    """Check and apply this run's options (exit 1 when invalid); returns the -i module name, if any."""
+    # This run's download options, checked all at once and applied for this run only (never saved)
+    try:
+        apply_config_updates(args)
+    except RunPlanError as exc:
+        for line in exc.errors:
+            console.print(f"[red]{line}")
+        logger.error(f"Invalid options: {exc}")
+        sys.exit(1)
+
+    # Propagate CLI download limits to the service flow
+    apply_limits(args)
+    _report_cdm_settings()
+    site_module_name = site_module.__name__.rsplit(".", 1)[-1] if site_module is not None else None
+    context_tracker.site_options = build_site_options(args, parser, site_option_dests, site_module_name)
+    return site_module_name
+
+
+def _run_direct_downloads(args) -> None:
+    """--import, --down and --server: each exits with 0/1 when it handled the run."""
+    import_handled, import_ok = handle_import(args)
+    if import_handled:
+        sys.exit(0 if import_ok else 1)
+
+    down_handled, down_ok = handle_direct_download(args)
+    if down_handled:
+        sys.exit(0 if down_ok else 1)
+
+    # Remote server (--server): resolve there, download here
+    from VibraVid.remote.cli import handle_remote_download
+
+    remote_handled, remote_ok = handle_remote_download(args)
+    if remote_handled:
+        sys.exit(0 if remote_ok else 1)
+
+
+def _close_console(args) -> bool:
+    """--close-console true|false, else DEFAULT.close_console from config.toml."""
+    if getattr(args, "close_console", None) is not None:
+        return args.close_console.lower() == "true"
+    return config_manager.config.get_bool("DEFAULT", "close_console")
+
+
+def _build_selections(args) -> dict | None:
+    """Season/episode/year selections from -S/-E/--year, or None when none was given."""
+    if args.season is None and args.episode is None and args.year is None:
+        return None
+    logger.info(f"Building selections from command line arguments: season={args.season}, episode={args.episode}, year={args.year}")
+    return {key: value for key, value in (("season", args.season), ("episode", args.episode), ("year", args.year)) if value is not None}
+
+
+def _run_menu_choice(category, args, input_to_function, site_module_name, selections, log_command, log_choice) -> None:
+    """Run what the user picked in the site menu: the global search or one site."""
+    if category == "global":
+        if log_choice:
+            logger.info("User selected global search from interactive menu.")
+        call_global_search(args.search)
+
+    if category in input_to_function:
+        if log_choice:
+            logger.info(f"User selected site '{category}' from interactive menu.")
+        context_tracker.cli_site = category
+        _apply_interactive_site_options(input_to_function[category].module_name, site_module_name)
+        run_function(input_to_function[category], search_terms=args.search, selections=selections)
+        log_command()
+
+
+def _run_interactive(args, choice_labels, input_to_function, site_module_name, selections, log_command) -> None:
+    """Site menu: once with close_console, else until the user stops; then exit."""
+    close_console = _close_console(args)
+    while True:
+        category = get_user_site_selection(args, choice_labels)
+        _run_menu_choice(category, args, input_to_function, site_module_name, selections, log_command, log_choice=not close_console)
+        if close_console:
+            break
+        user_response = msg.ask("\n[cyan]Do you want to perform another search? (y/n)", choices=["y", "n"], default="n")
+        if user_response.lower() != "y":
+            break
+
+    force_exit()
+
+
+def _run(argv) -> None:
+    search_functions = load_search_functions()
+    args, parser, site_option_dests, site_module = _parse_args(argv, search_functions)
+    setup_logger(no_log=getattr(args, "no_log", False))
+    context_tracker.hide_manifest_info = getattr(args, "no_manifest_info", False)
+
+    if _handle_standalone_commands(args, argv, search_functions, site_module):
+        return
+
+    _prepare_run(args)
+    if _handle_update_commands(args):
+        return
+
+    site_module_name = _apply_run_options(args, parser, site_option_dests, site_module)
+
+    # Direct download (--down / --import / --server) — handled before interactive site selection
+    _run_direct_downloads(args)
+
+    # If we reach this point, we're in interactive mode (either normal or with -i specified)
+    selections = _build_selections(args)
+    if getattr(args, "global_search", False):
+        call_global_search(args.search)
+        return
+
+    def log_command():
+        equivalent_command_builder.log_equivalent_command(args, parser, context_tracker, site_option_dests)
+
+    input_to_function, choice_labels, module_name_to_function = build_function_mappings(search_functions)
+    if handle_direct_site_selection(args, input_to_function, module_name_to_function, args.search, selections):
+        log_command()
+        return
+
+    update_info = _startup_prefetch.collect("update", timeout=1)
+    if update_info is not None:
+        _show_update_notice(update_info)
+
+    _run_interactive(args, choice_labels, input_to_function, site_module_name, selections, log_command)
+
+
 def main():
     try:
-        argv = sys.argv[1:]
-        search_functions = load_search_functions()
-        prescanned_site = _prescan_site_arg(argv)
-        help_requested = _has_help_flag(argv)
-        site_module = _resolve_site_module(prescanned_site, search_functions) if prescanned_site else None
-
-        # `-i X --help`: show ONLY that site's own options, skip the generic dump entirely.
-        if help_requested and site_module is not None and callable(getattr(site_module, "register_cli_args", None)):
-            _print_site_only_help(prescanned_site, site_module)
-
-        # Plain `--help` (no -i, or a site with nothing site-specific to show): the usual
-        # generic parser, plus every other site's options aggregated so they're discoverable.
-        extra_site_modules = None
-        if help_requested and site_module is None:
-            extra_site_modules = []
-            for func in search_functions.values():
-                if not func.has_cli_args:
-                    continue
-                try:
-                    extra_site_modules.append(func.get_module())
-                except Exception:
-                    logger.debug(f"Could not load site module '{func.module_name}' to list its CLI options for --help", exc_info=True,)
-
-        parser, site_option_dests = setup_argument_parser(
-            search_functions, site_module=site_module, extra_site_modules=extra_site_modules
-        )
-        if any(a == "--server" or a.startswith("--server=") for a in argv):
-            from VibraVid.remote.cli import add_remote_site_options
-            add_remote_site_options(parser, argv, prescanned_site)  # --url, --store... of a service that lives on the server
-            
-        args = parser.parse_args()
-        setup_logger(no_log=getattr(args, "no_log", False))
-        context_tracker.hide_manifest_info = getattr(args, "no_manifest_info", False)
-
-        if args.check_update:
-            info = check_for_updates(force=True)
-            if info["error"]:
-                console.print(f"[yellow]Update check unavailable: {info['error']}[/]")
-            elif not info["available"]:
-                console.print(f"[green]VibraVid is up to date ({info['current']}).[/]")
-            else:
-                _show_update_notice(info)
-            return
-
-        # A service's own account check (e.g. -i dazn --check email:password): defined by the site module itself, run and exit before
-        # anything else needs to start (ffmpeg checks, auto-update, interactive menu).
-        check_value = getattr(args, "check", None)
-        if check_value and site_module is not None:
-            check_fn = getattr(site_module, "check_account", None)
-            if callable(check_fn):
-                sys.exit(0 if check_fn(check_value) else 1)
-
-        if not args.skip_update_check and auto_check_enabled() and sys.stdin.isatty() and sys.stdout.isatty() and not getattr(args, "tui", False):
-            _startup_prefetch.start_update_check()
-
-        if getattr(args, "tui", False):
-            _startup_prefetch.start_vault_warm()
-            from VibraVid.tui.app import main as tui_main
-
-            tui_main()
-            return
-
-        if hasattr(args, "dep") and args.dep:
-            show_dependencies(search_functions)
-            return
-
-        if getattr(args, "vault_import", None):
-            from VibraVid.utils.vault.importer import run_cli
-
-            sys.exit(run_cli(args.vault_import, getattr(args, "meta_site", None), args.vault_import_all, args.vault_import_dry_run))
-
-        clear_error = clear_args_error(args)
-        if clear_error:
-            console.print(f"[red]{clear_error}")
-            return
-
-        if handle_queue_dispatch(args, argv):
-            return
-
-        # Initialize
-        _initialize_paths()
-
-        # Check critical dependencies before proceeding
-        ffmpeg_path = get_ffmpeg_path()
-        ffprobe_path = get_ffprobe_path()
-        if not ffmpeg_path or not ffprobe_path:
-            missing_tools = []
-            if not ffmpeg_path:
-                missing_tools.append("FFmpeg")
-            if not ffprobe_path:
-                missing_tools.append("FFprobe")
-
-            console.print(f"[red]Missing required dependency: {', '.join(missing_tools)}.[/red]")
-            logger.error(f"Missing required dependency: {missing_tools}")
-            raise SystemExit(1)
-
-        if not (args.binary_update or args.update):
-            maybe_auto_update_binaries()
-
-        # Execute pre-run hooks with context from post-download if available, otherwise with empty context
-        execute_hooks("pre_run")
-        start_message(False, spacer=False)
-        _startup_prefetch.start_vault_warm()
-
-        # Attempt git update but continue even if it fails (e.g., no network, git not available)
-        try:
-            git_update()
-        except Exception as e:
-            logger.error(f"Error during git update: {e!s}")
-            console.log(f"[red]Error loading github: {e!s}")
-
-        # Handle auto-update
-        if args.update:
-            console.print("\n[cyan]  AUTO-UPDATE MODE")
-            logger.info("User initiated auto-update via command line.")
-            success = binary_update()
-
-            if success:
-                console.print("\n[green]Update process initiated successfully!")
-            else:
-                console.print("\n[yellow]Update was not performed")
-            return
-
-        # Handle third-party binaries update (FFmpeg, flux, MKVToolNix, Velora)
-        if args.binary_update:
-            from VibraVid.utils.upload.update import check_all_binaries_update
-            results = check_all_binaries_update()
-            console.print(f"\n[cyan]Binary update for: [red]{', '.join(results.keys())}")
-            for tool, result in results.items():
-                style = "green" if result.get("success") else "red"
-                console.print(f"[{style}]{tool}: {result.get('message')}")
-            return
-
-        # This run's download options, checked all at once and applied for this run only (never saved)
-        try:
-            apply_config_updates(args)
-        except RunPlanError as exc:
-            for line in exc.errors:
-                console.print(f"[red]{line}")
-            logger.error(f"Invalid options: {exc}")
-            sys.exit(1)
-
-        # Propagate CLI download limits to the service flow
-        apply_limits(args)
-        _report_cdm_settings()
-        site_module_name = site_module.__name__.rsplit(".", 1)[-1] if site_module is not None else None
-        context_tracker.site_options = build_site_options(args, parser, site_option_dests, site_module_name)
-
-        # ── Direct download (--down / --import) — handled before interactive site selection ──
-        import_handled, import_ok = handle_import(args)
-        if import_handled:
-            sys.exit(0 if import_ok else 1)
-
-        down_handled, down_ok = handle_direct_download(args)
-        if down_handled:
-            sys.exit(0 if down_ok else 1)
-
-        # ── Remote server (--server): resolve there, download here
-        from VibraVid.remote.cli import handle_remote_download
-
-        remote_handled, remote_ok = handle_remote_download(args)
-        if remote_handled:
-            sys.exit(0 if remote_ok else 1)
-
-        # If we reach this point, we're in interactive mode (either normal or with -i specified)
-        close_console_flag = None
-        if hasattr(args, "close_console") and args.close_console is not None:
-            close_console_flag = args.close_console.lower() == "true"
-        if close_console_flag is None:
-            close_console_flag = config_manager.config.get_bool("DEFAULT", "close_console")
-
-        # Build selections dictionary from season/episode/year arguments
-        selections = None
-        if args.season is not None or args.episode is not None or args.year is not None:
-            logger.info(f"Building selections from command line arguments: season={args.season}, episode={args.episode}, year={args.year}")
-            selections = {}
-            if args.season is not None:
-                selections["season"] = args.season
-            if args.episode is not None:
-                selections["episode"] = args.episode
-            if args.year is not None:
-                selections["year"] = args.year
-
-        if getattr(args, "global_search", False):
-            call_global_search(args.search)
-            return
-
-        input_to_function, choice_labels, module_name_to_function = build_function_mappings(search_functions)
-        if handle_direct_site_selection(args, input_to_function, module_name_to_function, args.search, selections):
-            equivalent_command_builder.log_equivalent_command(args, parser, context_tracker, site_option_dests)
-            return
-
-        update_info = _startup_prefetch.collect("update", timeout=1)
-        if update_info is not None:
-            _show_update_notice(update_info)
-
-        if not close_console_flag:
-            while True:
-                category = get_user_site_selection(args, choice_labels)
-
-                if category == "global":
-                    logger.info("User selected global search from interactive menu.")
-                    call_global_search(args.search)
-
-                if category in input_to_function:
-                    logger.info(f"User selected site '{category}' from interactive menu.")
-                    context_tracker.cli_site = category
-                    _apply_interactive_site_options(input_to_function[category].module_name, site_module_name)
-                    run_function(input_to_function[category], search_terms=args.search, selections=selections)
-                    equivalent_command_builder.log_equivalent_command(args, parser, context_tracker, site_option_dests)
-
-                user_response = msg.ask("\n[cyan]Do you want to perform another search? (y/n)", choices=["y", "n"], default="n")
-                if user_response.lower() != "y":
-                    break
-
-            force_exit()
-
-        else:
-            category = get_user_site_selection(args, choice_labels)
-
-            if category == "global":
-                call_global_search(args.search)
-
-            if category in input_to_function:
-                context_tracker.cli_site = category
-                _apply_interactive_site_options(input_to_function[category].module_name, site_module_name)
-                run_function(input_to_function[category], search_terms=args.search, selections=selections)
-                equivalent_command_builder.log_equivalent_command(args, parser, context_tracker, site_option_dests)
-
-            force_exit()
-
+        _run(sys.argv[1:])
     finally:
         log_file_path = get_log_file_path()
         if log_file_path:
