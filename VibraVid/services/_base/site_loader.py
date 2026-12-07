@@ -308,53 +308,123 @@ class LazySearchModule:
         raise IndexError("LazySearchModule only supports indices 0 and 1")
 
 
-def load_search_functions() -> dict[str, LazySearchModule]:
-    """Load and return all available search functions from site modules.
+def _source_base_path(source: str) -> "tuple[str | None, str]":
+    """Folder holding the services of an ``imp_service`` source and its printable label (None when a git source can't be resolved)."""
+    if source.lower() == "default":
+        if get_is_binary_installation():
+            return os.path.join(sys._MEIPASS, "VibraVid", folder_name), source
+        return os.path.dirname(os.path.dirname(__file__)), source
 
-    Returns:
-        Dictionary mapping '{module_name}_search' to LazySearchModule instances
-    """
-    loaded_functions = {}
-    modules_metadata = []
-    loaded_module_names = set()
-    total_service_dirs = 0  # [OPT #1] accumulated during the main loop, no second glob pass needed
+    if git_source.is_remote_source(source):
+        source_label = git_source.redact(source)
+        base_path = git_source.resolve_remote_source(source)
+        if not base_path:
+            logger.error(f"Could not resolve imp_service git source: {source_label}")
+            console.print(f"[red]Error: Could not resolve imp_service git source: {source_label}[/red]")
+        return base_path or None, source_label
 
-    # [OPT #2] Persisted metadata cache keyed by init_file path -> {mtime, size, indice, use_for, has_cli_args}.
-    # Lets a second process skip open()+parse for any __init__.py unchanged since the previous run.
-    manifest = disk_cache.load("_site_loader", "manifest") or {}
-    manifest_dirty = False
-    seen_init_files = set()
+    return source, source
 
-    for source in imp_sources:
-        if not source.strip():
-            continue
 
-        source_label = source
-        if source.lower() == "default":
-            if get_is_binary_installation():
-                base_path = os.path.join(sys._MEIPASS, "VibraVid", folder_name)
+def _parse_init_metadata(init_file: str, module_name: str) -> tuple:
+    """``(indice, _useFor, has register_cli_args)`` read from the text of a service's __init__.py, without importing it."""
+    indice = None
+    use_for = None
+    has_cli_args = False
+    with open(init_file, encoding="utf-8") as f:
+        for raw_line in f:
+            if not has_cli_args and "def register_cli_args" in raw_line:
+                has_cli_args = True
+
+            line = raw_line.strip()
+            if not indice and (line.startswith("indice =") or line.startswith("indice=")):
+                try:
+                    indice = int(line.split("=")[1].strip())
+                except (ValueError, IndexError) as e:
+                    logger.warning(f"Module '{module_name}': Failed to parse indice value - {str(e)}")
+            elif not use_for and (line.startswith("_useFor =") or line.startswith("_useFor=")):
+                try:
+                    use_for = line.split("=")[1].strip().strip('"').strip("'")
+                except IndexError as e:
+                    logger.warning(f"Module '{module_name}': Failed to parse _useFor value - {str(e)}")
+    return indice, use_for, has_cli_args
+
+
+def _compiled_metadata(compiled: "CompiledService", module_name: str, source: str) -> tuple:
+    """``(indice, _useFor, has register_cli_args)`` of a compiled service: it has no source to read, so it is imported."""
+    qualified = f"VibraVid.{folder_name}.{module_name}" if source.lower() == "default" else module_name
+    compiled_module = compiled.load(qualified)
+    return (
+        getattr(compiled_module, "indice", None),
+        getattr(compiled_module, "_useFor", None),
+        hasattr(compiled_module, "register_cli_args"),
+    )
+
+
+def _valid_metadata(module_name: str, source_label: str, indice, use_for) -> bool:
+    """False (with an error) when indice or _useFor is missing; an unknown _useFor is only warned about."""
+    if indice is None:
+        logger.error(f"Module '{module_name}' from source '{source_label}': Missing or invalid 'indice' declaration")
+        console.print(f"[red]Error: Module '{module_name}' is missing 'indice' declaration[/red]")
+        return False
+
+    if use_for is None:
+        logger.error(f"Module '{module_name}' from source '{source_label}': Missing or invalid '_useFor' declaration")
+        console.print(f"[red]Error: Module '{module_name}' is missing '_useFor' declaration[/red]")
+        return False
+
+    if use_for not in KNOWN_CONTENT_TYPES:
+        logger.warning(f"Module '{module_name}': unknown _useFor='{use_for}' (expected one of {', '.join(KNOWN_CONTENT_TYPES)})")
+        console.print(f"[yellow]Warning: Module '{module_name}' declares unknown _useFor='{use_for}' (expected: {', '.join(KNOWN_CONTENT_TYPES)})[/yellow]")
+    return True
+
+
+def _rewrite_indice(init_file: str, new_indice: int) -> None:
+    with open(init_file, encoding="utf-8") as f:
+        lines = f.readlines()
+
+    with open(init_file, "w", encoding="utf-8") as f:
+        for line in lines:
+            if line.strip().startswith("indice =") or line.strip().startswith("indice="):
+                f.write(f"indice = {new_indice}\n")
             else:
-                base_path = os.path.dirname(os.path.dirname(__file__))
-        elif git_source.is_remote_source(source):
-            source_label = git_source.redact(source)
-            base_path = git_source.resolve_remote_source(source)
-            if not base_path:
-                logger.error(f"Could not resolve imp_service git source: {source_label}")
-                console.print(f"[red]Error: Could not resolve imp_service git source: {source_label}[/red]")
-                continue
-        else:
-            base_path = source
+                f.write(line)
 
+
+class _ServiceScan:
+    """One pass of service discovery over every ``imp_service`` source."""
+
+    def __init__(self):
+        self.modules_metadata = []
+        self.loaded_module_names = set()
+        self.total_service_dirs = 0  # accumulated during the scan, no second glob pass needed
+        # Persisted metadata cache keyed by init_file path -> {mtime, size, indice, use_for, has_cli_args}.
+        # Lets a second process skip open()+parse for any __init__.py unchanged since the previous run.
+        self.manifest = disk_cache.load("_site_loader", "manifest") or {}
+        self.manifest_dirty = False
+        self.seen_init_files = set()
+
+    def scan_source(self, source: str) -> None:
+        if not source.strip():
+            return
+
+        base_path, source_label = _source_base_path(source)
+        if base_path is None:
+            return
         if not os.path.isdir(base_path):
             logger.error(f"Import source path not found: {base_path}")
-            continue
+            return
 
         logger.debug(f"Loading site modules from source '{source_label}': {base_path}")
+        for init_file, module_name, compiled in self._service_entries(base_path):
+            self._add_service(init_file, module_name, compiled, source, source_label, base_path)
 
+    def _service_entries(self, base_path: str) -> list:
+        """``(init_file, module_name, compiled)`` for every service folder: packages first, then compiled builds."""
         # Escape base_path for glob to handle paths with special characters like brackets
         escaped_base_path = os_manager.get_glob_path(base_path)
         found_inits = glob.glob(os.path.join(escaped_base_path, "*", "__init__.py"))
-        service_entries = [(init_file, os.path.basename(os.path.dirname(init_file)), None) for init_file in found_inits]
+        entries = [(init_file, os.path.basename(os.path.dirname(init_file)), None) for init_file in found_inits]
 
         # Compiled services have no __init__.py: the package is a per-platform .pyd/.so inside a variant folder
         for dir_name in sorted(os.listdir(base_path)):
@@ -364,173 +434,145 @@ def load_search_functions() -> dict[str, LazySearchModule]:
 
             entry_file = compiled.find_entry()
             if entry_file is None:
-                total_service_dirs += 1
+                self.total_service_dirs += 1
                 logger.warning(f"Compiled service '{dir_name}' has no build for this system (variants: {', '.join(compiled.variants())})")
                 console.print(f"[yellow]Warning: compiled service '{dir_name}' has no build matching this Python/OS[/yellow]")
                 continue
-            service_entries.append((entry_file, dir_name, compiled))
+            entries.append((entry_file, dir_name, compiled))
+        return entries
 
-        source_modules = []
-        for init_file, module_name, compiled in service_entries:
+    def _add_service(self, init_file, module_name, compiled, source, source_label, base_path) -> None:
+        # Skip helper/base modules (starting with underscore)
+        if module_name.startswith("_"):
+            logger.debug(f"Skipping helper module '{module_name}'")
+            return
 
-            # Skip helper/base modules (starting with underscore)
-            if module_name.startswith("_"):
-                logger.debug(f"Skipping helper module '{module_name}'")
-                continue
+        self.total_service_dirs += 1
+        self.seen_init_files.add(init_file)
+        if module_name in self.loaded_module_names:
+            logger.info(f"Skipping duplicate module '{module_name}' from source '{source_label}'")
+            return
 
-            total_service_dirs += 1
-            seen_init_files.add(init_file)
-            if module_name in loaded_module_names:
-                logger.info(f"Skipping duplicate module '{module_name}' from source '{source_label}'")
-                continue
+        try:
+            indice, use_for, has_cli_args = self._metadata(init_file, module_name, compiled, source)
+            if not _valid_metadata(module_name, source_label, indice, use_for):
+                return
 
-            try:
-                stat = os.stat(init_file)
-                cached = manifest.get(init_file)
+            self.modules_metadata.append((module_name, indice, use_for, source_label, base_path, has_cli_args))
+            self.loaded_module_names.add(module_name)
+            logger.debug(f"Found module '{module_name}' from source '{source_label}': use_for={use_for}, indice={indice}")
 
-                if cached and cached.get("mtime") == stat.st_mtime and cached.get("size") == stat.st_size:
-                    indice = cached.get("indice")
-                    use_for = cached.get("use_for")
-                    has_cli_args = cached.get("has_cli_args", False)
-                else:
-                    indice = None
-                    use_for = None
-                    has_cli_args = False
+        except Exception as e:
+            logger.error(f"Exception reading metadata from {module_name}: {str(e)}")
+            console.print(f"[red]Error: Could not read metadata from {module_name}: {str(e)}[/red]")
 
-                    if compiled is not None:
-                        qualified = f"VibraVid.{folder_name}.{module_name}" if source.lower() == "default" else module_name
-                        compiled_module = compiled.load(qualified)
-                        indice = getattr(compiled_module, "indice", None)
-                        use_for = getattr(compiled_module, "_useFor", None)
-                        has_cli_args = hasattr(compiled_module, "register_cli_args")
-                    else:
-                        with open(init_file, encoding="utf-8") as f:
-                            for raw_line in f:
-                                if not has_cli_args and "def register_cli_args" in raw_line:
-                                    has_cli_args = True
+    def _metadata(self, init_file, module_name, compiled, source) -> tuple:
+        """Metadata from the manifest when the file is unchanged, else read again and cached."""
+        stat = os.stat(init_file)
+        cached = self.manifest.get(init_file)
+        if cached and cached.get("mtime") == stat.st_mtime and cached.get("size") == stat.st_size:
+            return cached.get("indice"), cached.get("use_for"), cached.get("has_cli_args", False)
 
-                                line = raw_line.strip()
-                                if not indice and (line.startswith("indice =") or line.startswith("indice=")):
-                                    try:
-                                        indice = int(line.split("=")[1].strip())
-                                    except (ValueError, IndexError) as e:
-                                        logger.warning(f"Module '{module_name}': Failed to parse indice value - {str(e)}")
-                                elif not use_for and (line.startswith("_useFor =") or line.startswith("_useFor=")):
-                                    try:
-                                        use_for = line.split("=")[1].strip().strip('"').strip("'")
-                                    except IndexError as e:
-                                        logger.warning(f"Module '{module_name}': Failed to parse _useFor value - {str(e)}")
-
-                    manifest[init_file] = {
-                        "mtime": stat.st_mtime,
-                        "size": stat.st_size,
-                        "indice": indice,
-                        "use_for": use_for,
-                        "has_cli_args": has_cli_args,
-                    }
-                    manifest_dirty = True
-
-                # Validate that both indice and _useFor are defined
-                if indice is None:
-                    logger.error(f"Module '{module_name}' from source '{source_label}': Missing or invalid 'indice' declaration")
-                    console.print(f"[red]Error: Module '{module_name}' is missing 'indice' declaration[/red]")
-                    continue
-
-                if use_for is None:
-                    logger.error(f"Module '{module_name}' from source '{source_label}': Missing or invalid '_useFor' declaration")
-                    console.print(f"[red]Error: Module '{module_name}' is missing '_useFor' declaration[/red]")
-                    continue
-
-                if use_for not in KNOWN_CONTENT_TYPES:
-                    logger.warning(f"Module '{module_name}': unknown _useFor='{use_for}' (expected one of {', '.join(KNOWN_CONTENT_TYPES)})")
-                    console.print(f"[yellow]Warning: Module '{module_name}' declares unknown _useFor='{use_for}' (expected: {', '.join(KNOWN_CONTENT_TYPES)})[/yellow]")
-
-                source_modules.append((module_name, indice, use_for, source_label, base_path, has_cli_args))
-                loaded_module_names.add(module_name)
-                logger.debug(f"Found module '{module_name}' from source '{source_label}': use_for={use_for}, indice={indice}")
-
-            except Exception as e:
-                logger.error(f"Exception reading metadata from {module_name}: {str(e)}")
-                console.print(f"[red]Error: Could not read metadata from {module_name}: {str(e)}[/red]")
-
-        modules_metadata.extend(source_modules)
-
-    # Check for duplicate indice values
-    indice_map = {}
-    for module_name, indice, _use_for, _source, _base_path, _has_cli_args in modules_metadata:
-        if indice in indice_map:
-            existing_module = indice_map[indice]
-            logger.warning(f"Duplicate indice detected: Both '{module_name}' and '{existing_module}' have indice={indice}")
-            console.print(f"[yellow]Warning: Duplicate indice={indice} for modules '{module_name}' and '{existing_module}'[/yellow]")
+        if compiled is not None:
+            indice, use_for, has_cli_args = _compiled_metadata(compiled, module_name, source)
         else:
-            indice_map[indice] = module_name
+            indice, use_for, has_cli_args = _parse_init_metadata(init_file, module_name)
 
-    hidden = hidden_services()
+        self.manifest[init_file] = {
+            "mtime": stat.st_mtime,
+            "size": stat.st_size,
+            "indice": indice,
+            "use_for": use_for,
+            "has_cli_args": has_cli_args,
+        }
+        self.manifest_dirty = True
+        return indice, use_for, has_cli_args
+
+    def warn_duplicate_indices(self) -> None:
+        indice_map = {}
+        for module_name, indice, _use_for, _source, _base_path, _has_cli_args in self.modules_metadata:
+            if indice in indice_map:
+                existing_module = indice_map[indice]
+                logger.warning(f"Duplicate indice detected: Both '{module_name}' and '{existing_module}' have indice={indice}")
+                console.print(f"[yellow]Warning: Duplicate indice={indice} for modules '{module_name}' and '{existing_module}'[/yellow]")
+            else:
+                indice_map[indice] = module_name
+
+    def sync_indice(self, module_name: str, base_path: str, old_indice: int, new_indice: int) -> None:
+        """Write the new position of a default-source service into its __init__.py (and the manifest) when it changed."""
+        if new_indice == old_indice:
+            return
+
+        init_file = os.path.join(base_path, module_name, "__init__.py")
+        if not os.path.isfile(init_file):
+            return
+
+        logger.info(f"Updating indice for module {module_name}: {old_indice} -> {new_indice}")
+        try:
+            _rewrite_indice(init_file, new_indice)
+
+            # Keep the manifest cache in sync so the rewrite doesn't cause a spurious
+            # cache miss (or a stale cached indice) on the next run.
+            new_stat = os.stat(init_file)
+            entry = self.manifest.get(init_file, {})
+            entry.update({"mtime": new_stat.st_mtime, "size": new_stat.st_size, "indice": new_indice})
+            self.manifest[init_file] = entry
+            self.manifest_dirty = True
+
+        except Exception as e:
+            console.print(f"[yellow]Warning: Could not update indice in {module_name}: {str(e)}")
+
+    def save_manifest(self) -> None:
+        """Prune manifest entries for service folders that no longer exist, then persist once."""
+        stale_keys = [k for k in self.manifest if k not in self.seen_init_files]
+        for k in stale_keys:
+            del self.manifest[k]
+        if stale_keys or self.manifest_dirty:
+            disk_cache.save("_site_loader", "manifest", self.manifest)
+
+
+def _warn_unknown_hidden(hidden: set, modules_metadata: list) -> None:
     unknown_hidden = hidden - {m[0].lower() for m in modules_metadata} - _warned_unknown_hidden
     if unknown_hidden:
         _warned_unknown_hidden.update(unknown_hidden)
         logger.warning(f"hidden_services lists unknown service(s): {', '.join(sorted(unknown_hidden))} (use the folder names under '{folder_name}')")
 
-    sorted_modules = sorted(modules_metadata, key=lambda x: x[1])
-    visible_count = 0
+
+def load_search_functions() -> dict[str, LazySearchModule]:
+    """Load and return all available search functions from site modules.
+
+    Returns:
+        Dictionary mapping '{module_name}_search' to LazySearchModule instances
+    """
+    scan = _ServiceScan()
+    for source in imp_sources:
+        scan.scan_source(source)
+
+    scan.warn_duplicate_indices()
+    hidden = hidden_services()
+    _warn_unknown_hidden(hidden, scan.modules_metadata)
+
+    loaded_functions = {}
+    sorted_modules = sorted(scan.modules_metadata, key=lambda x: x[1])
     for new_indice, (module_name, old_indice, use_for, source, base_path, has_cli_args) in enumerate(sorted_modules):
+        # Hidden services keep their position: the persisted indices never depend on hidden_services.
         if module_name.lower() in hidden:
             logger.info(f"Module '{module_name}' is in hidden_services: not loaded.")
         else:
             loaded_functions[f"{module_name}_search"] = LazySearchModule(
-                module_name, visible_count, use_for, source, base_path, has_cli_args
+                module_name, len(loaded_functions), use_for, source, base_path, has_cli_args
             )
-            visible_count += 1
 
-        # Update indice in __init__.py for each module only if changed and from default source
         if source.lower() == "default":
-            if new_indice == old_indice:
-                continue
-
-            init_file = os.path.join(base_path, module_name, "__init__.py")
-            if not os.path.isfile(init_file):
-                continue
-            
-            logger.info(f"Updating indice for module {module_name}: {old_indice} -> {new_indice}")
-
-            try:
-                with open(init_file, encoding="utf-8") as f:
-                    lines = f.readlines()
-
-                with open(init_file, "w", encoding="utf-8") as f:
-                    for line in lines:
-                        if line.strip().startswith("indice =") or line.strip().startswith("indice="):
-                            f.write(f"indice = {new_indice}\n")
-                        else:
-                            f.write(line)
-
-                # Keep the manifest cache in sync so the rewrite doesn't cause a spurious
-                # cache miss (or a stale cached indice) on the next run.
-                new_stat = os.stat(init_file)
-                entry = manifest.get(init_file, {})
-                entry.update({"mtime": new_stat.st_mtime, "size": new_stat.st_size, "indice": new_indice})
-                manifest[init_file] = entry
-                manifest_dirty = True
-
-            except Exception as e:
-                console.print(f"[yellow]Warning: Could not update indice in {module_name}: {str(e)}")
+            scan.sync_indice(module_name, base_path, old_indice, new_indice)
 
     logger.debug(f"Successfully loaded {len(loaded_functions)} search functions from {len(imp_sources)} source(s)")
-    hidden_count = len(sorted_modules) - visible_count
-    if total_service_dirs > len(loaded_functions) + hidden_count:
-        skipped_count = total_service_dirs - len(loaded_functions) - hidden_count
+    hidden_count = len(sorted_modules) - len(loaded_functions)
+    skipped_count = scan.total_service_dirs - len(loaded_functions) - hidden_count
+    if skipped_count > 0:
         logger.warning(f"{skipped_count} module(s) were found but not loaded due to configuration errors")
 
-    # Prune manifest entries for service folders that no longer exist, then persist once.
-    stale_keys = [k for k in manifest if k not in seen_init_files]
-    if stale_keys:
-        for k in stale_keys:
-            del manifest[k]
-        manifest_dirty = True
-
-    if manifest_dirty:
-        disk_cache.save("_site_loader", "manifest", manifest)
-
+    scan.save_manifest()
     return loaded_functions
 
 
