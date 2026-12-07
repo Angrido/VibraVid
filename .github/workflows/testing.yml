@@ -61,3 +61,14 @@ jobs:
 
       - name: Run e2e tests
         run: python -m pytest -q Test/e2e
+
+  pip-audit:
+    name: Audit dependencies
+    # requirements.txt does not pin versions: this reports known advisories on what pip resolves today.
+    # Bump and publish workflows do not wait for it.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pypa/gh-action-pip-audit@1220774d901786e6f652ae159f7b6bc8fea6d266 # v1.1.0
+        with:
+          inputs: requirements.txt GUI/requirements.txt
