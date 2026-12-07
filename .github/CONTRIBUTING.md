@@ -62,6 +62,8 @@ Recommended Claude Code plugins (install once; they apply to every project of yo
 | `context7` | Current docs for Django 5.2, Textual, curl_cffi, ... instead of the model's memory | `claude plugin install context7@claude-plugins-official`, then authenticate once with `/mcp` |
 | `frontend-design` | GUI work, together with `design-system/MASTER.md` | `claude plugin install frontend-design@claude-plugins-official` |
 
+- Commits are authored by the maintainer and carry no trailers: no `Co-Authored-By`, no tool or session signature
+  (same rule as `AGENTS.md`). Remove any line a tool adds before you push.
 - Keep a single copy of each plugin: two versions of `superpowers` load every skill twice.
 - `security-guidance` is worth a dedicated security pass, but it reviews the diff with an LLM after every turn.
   In a checkout shared by several agents, set `ENABLE_STOP_REVIEW=0` so it reviews commits only.
