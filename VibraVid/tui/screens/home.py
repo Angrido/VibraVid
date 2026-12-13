@@ -94,7 +94,7 @@ class HomeScreen(Screen):
 
     def _pills_available_width(self) -> int:
         """Usable width inside the provider box, before the layout has settled too."""
-        measured = self.query_one("#home-sites-wrap", VerticalScroll).content_size.width
+        measured = self.query_one("#home-sites-wrap", VerticalScroll).scrollable_content_region.width
         if measured:
             return measured
         return max(20, min(104, int(self.size.width * 0.95)) - 12)

@@ -778,7 +778,10 @@ class VodStreamMixin:
 
         dl_segs: list[dict] = []
         if init_url:
-            dl_segs.append({"url": init_url, "number": 0, "seg_type": "init", "enc": {"method": "NONE"}})
+            init_entry = {"url": init_url, "number": 0, "seg_type": "init", "enc": {"method": "NONE"}}
+            if media_segs and media_segs[0].get("init_headers"):
+                init_entry["headers"] = media_segs[0]["init_headers"]
+            dl_segs.append(init_entry)
 
         offset = len(dl_segs)
         for seg in media_segs:
