@@ -5,6 +5,7 @@ import re
 from urllib.parse import urljoin, urlparse
 
 logger = logging.getLogger(__name__)
+_BYTERANGE_RE = re.compile(r"#EXT-X-BYTERANGE:(\d+)(?:@(\d+))?")
 
 
 def hls_base_url(playlist_url: str) -> str:
@@ -34,12 +35,12 @@ def parse_hls_variant_playlist(
     blocks: list[dict] = []
     current_block: dict | None = None
     current_enc: dict = {"method": "NONE", "key_url": None, "iv": None}
-    pending_byterange: tuple[int, int] | None = None
+    pending_byterange: tuple[int, int | None] | None = None
     byterange_next_offset = 0
     byterange_prev_url: str | None = None
 
-    def _ensure_block(init: str | None) -> dict:
-        block = {"init": init, "segments": []}
+    def _ensure_block(init: str | None, init_headers: dict | None = None) -> dict:
+        block = {"init": init, "segments": [], "init_headers": init_headers}
         blocks.append(block)
         return block
 
@@ -50,12 +51,9 @@ def parse_hls_variant_playlist(
         line = lines[i].strip()
 
         if line.startswith("#EXT-X-BYTERANGE:"):
-            m = re.match(r"#EXT-X-BYTERANGE:(\d+)(?:@(\d+))?", line)
+            m = _BYTERANGE_RE.match(line)
             if m:
-                length = int(m.group(1))
-                offset = int(m.group(2)) if m.group(2) is not None else byterange_next_offset
-                pending_byterange = (offset, offset + length - 1)
-                byterange_next_offset = offset + length
+                pending_byterange = (int(m.group(1)), int(m.group(2)) if m.group(2) is not None else None)
 
         elif line.startswith("#EXT-X-KEY:"):
             method_m = re.search(r"METHOD=([^,\s\"]+)", line)
@@ -70,7 +68,12 @@ def parse_hls_variant_playlist(
         elif line.startswith("#EXT-X-MAP:"):
             uri_m = re.search(r'URI="([^"]+)"', line)
             init_url = urljoin(base_url, uri_m.group(1)) if uri_m else None
-            current_block = _ensure_block(init_url)
+            range_m = re.search(r'BYTERANGE="(\d+)(?:@(\d+))?"', line)
+            init_headers = None
+            if range_m:
+                start = int(range_m.group(2) or 0)
+                init_headers = {"Range": f"bytes={start}-{start + int(range_m.group(1)) - 1}"}
+            current_block = _ensure_block(init_url, init_headers)
 
         elif line.startswith("#EXTINF:"):
             dur_m = re.match(r"#EXTINF:([\d.]+)", line)
@@ -79,12 +82,9 @@ def parse_hls_variant_playlist(
             while i < len(lines) and (not lines[i].strip() or lines[i].strip().startswith("#")):
                 skipped = lines[i].strip()
                 if skipped.startswith("#EXT-X-BYTERANGE:"):
-                    m = re.match(r"#EXT-X-BYTERANGE:(\d+)(?:@(\d+))?", skipped)
+                    m = _BYTERANGE_RE.match(skipped)
                     if m:
-                        length = int(m.group(1))
-                        offset = int(m.group(2)) if m.group(2) is not None else byterange_next_offset
-                        pending_byterange = (offset, offset + length - 1)
-                        byterange_next_offset = offset + length
+                        pending_byterange = (int(m.group(1)), int(m.group(2)) if m.group(2) is not None else None)
                 i += 1
 
             if i < len(lines):
@@ -113,10 +113,14 @@ def parse_hls_variant_playlist(
                         "duration": seg_duration,
                         "playlist_idx": playlist_idx,
                     }
+                    if current_block["init_headers"]:
+                        seg_dict["init_headers"] = current_block["init_headers"]
                     playlist_idx += 1
                     if pending_byterange is not None:
-                        start, end = pending_byterange
-                        seg_dict["headers"] = {"Range": f"bytes={start}-{end}"}
+                        length, offset = pending_byterange
+                        start = byterange_next_offset if offset is None else offset
+                        byterange_next_offset = start + length
+                        seg_dict["headers"] = {"Range": f"bytes={start}-{start + length - 1}"}
                         pending_byterange = None
 
                     current_block["segments"].append(seg_dict)
