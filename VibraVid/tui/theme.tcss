@@ -329,6 +329,7 @@ ListView > ListItem.-hovered {
 #home-sites-wrap {
     height: auto;
     max-height: 8;
+    scrollbar-gutter: stable;
 }
 
 .site-pill-row {
