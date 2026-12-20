@@ -65,15 +65,33 @@ def check_credentials(username: str, password: str) -> bool:
     return bool(expected_user and expected_password and user_ok and password_ok)
 
 
+def login_fingerprint() -> str:
+    from django.utils.crypto import salted_hmac
+
+    credentials = f"{_env('VIBRAVID_USERNAME')}\0{os.environ.get('VIBRAVID_PASSWORD') or ''}"
+    return salted_hmac("vibravid.login", credentials).hexdigest()
+
+
+def session_authenticated(session) -> bool:
+    stored = session.get(SESSION_KEY)
+    return isinstance(stored, str) and hmac.compare_digest(stored, login_fingerprint())
+
+
 def bot_token_valid(request) -> bool:
     secret = _env("VIBRAVID_BOT_SECRET")
     supplied = request.headers.get("X-VibraVid-Token", "")
     return bool(secret and supplied and hmac.compare_digest(supplied.encode(), secret.encode()))
 
 
+def could_be_forged_by_another_site(request) -> bool:
+    if request.headers.get("Sec-Fetch-Site") == "cross-site":
+        return True
+    return request.method == "POST" and request.content_type != "application/json"
+
+
 def webhook_token_valid(request, expected: str) -> bool:
     if not expected:
-        return not gui_auth_enabled()
+        return not gui_auth_enabled() and not could_be_forged_by_another_site(request)
     supplied = request.headers.get("X-Webhook-Token", "")
     return hmac.compare_digest(supplied.encode(), expected.encode())
 

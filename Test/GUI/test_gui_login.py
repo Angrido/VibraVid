@@ -65,6 +65,16 @@ def test_login_flow_and_logout(auth_on):
     assert _get(client, "/settings/").status_code == 302
 
 
+def test_changing_the_password_signs_out_existing_sessions(auth_on, monkeypatch):
+    client = Client()
+    client.post("/login/", {"username": "admin", "password": "s3cret"}, HTTP_HOST="127.0.0.1")
+    assert _get(client, "/settings/").status_code == 200
+
+    monkeypatch.setenv("VIBRAVID_PASSWORD", "rotated")
+
+    assert _get(client, "/settings/").status_code == 302
+
+
 def test_login_rejects_open_redirect(auth_on):
     response = Client().post("/login/", {"username": "admin", "password": "s3cret", "next": "https://evil.example/"}, HTTP_HOST="127.0.0.1")
     assert response.status_code == 302 and response["Location"] == "/"

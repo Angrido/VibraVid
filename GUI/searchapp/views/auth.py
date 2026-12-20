@@ -20,7 +20,7 @@ def _safe_next(request, value: str) -> str:
 @require_http_methods(["GET", "POST"])
 def login_view(request):
     next_url = _safe_next(request, request.POST.get("next") or request.GET.get("next") or "")
-    if not security.gui_auth_enabled() or request.session.get(security.SESSION_KEY):
+    if not security.gui_auth_enabled() or security.session_authenticated(request.session):
         return redirect(next_url)
 
     error = ""
@@ -34,7 +34,7 @@ def login_view(request):
         elif security.check_credentials(username, request.POST.get("password", "")):
             security.login_throttle.reset(address)
             request.session.cycle_key()
-            request.session[security.SESSION_KEY] = True
+            request.session[security.SESSION_KEY] = security.login_fingerprint()
             return redirect(next_url)
         else:
             security.login_throttle.record_failure(address)

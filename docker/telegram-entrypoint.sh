@@ -5,11 +5,11 @@ CURRENT_UID=$(id -u appuser)
 CURRENT_GID=$(id -g appuser)
 
 if [ -n "$PUID" ] && [ "$PUID" != "$CURRENT_UID" ]; then
-    usermod -u "$PUID" appuser
+    usermod -o -u "$PUID" appuser
 fi
 
 if [ -n "$PGID" ] && [ "$PGID" != "$CURRENT_GID" ]; then
-    groupmod -g "$PGID" appuser
+    groupmod -o -g "$PGID" appuser
 fi
 
 mkdir -p /app/tgstate

@@ -297,3 +297,38 @@ def test_sonarr_episode_file_delete_starts_a_sync(client, monkeypatch):
 
     assert response.status_code == 200
     assert response.json()["message"] == "Processing Sonarr event EPISODEFILEDELETE"
+
+
+@pytest.mark.parametrize("url, section, flag", WEBHOOKS)
+def test_webhook_without_secret_refuses_a_form_another_site_could_submit(client, monkeypatch, url, section, flag):
+    _arr_config(monkeypatch)
+    monkeypatch.delenv("VIBRAVID_USERNAME", raising=False)
+
+    forged = client.post(url, data='{"eventType":"Test","x":"=1"}', content_type="text/plain")
+    cross_site = _post(client, url, {}, headers={"Sec-Fetch-Site": "cross-site"})
+
+    assert forged.status_code == 403
+    assert cross_site.status_code == 403
+
+
+@pytest.mark.parametrize("url, section, flag", WEBHOOKS)
+def test_webhook_checks_the_token_before_revealing_its_configuration(client, monkeypatch, url, section, flag):
+    _arr_config(monkeypatch, enabled=False, **{section: {"webhook_secret": SECRET}})
+
+    response = _post(client, url, {})
+
+    assert response.status_code == 403
+    assert "disabled" not in response.content.decode()
+
+
+@pytest.mark.parametrize("url, section, flag", WEBHOOKS)
+@pytest.mark.parametrize("body", [{"series": "x", "episodes": 5}, {"movie": [1]}, {"media": "x"}, {"eventType": 5}])
+def test_webhook_with_odd_field_types_never_answers_500(client, monkeypatch, url, section, flag, body):
+    _arr_config(monkeypatch, **{section: {"webhook_secret": SECRET}})
+    monkeypatch.setattr(arr_service, "trigger_webhook_sync", lambda *a, **k: None, raising=False)
+    monkeypatch.setattr(arr_service, "trigger_sonarr_webhook_sync", lambda *a, **k: None, raising=False)
+    monkeypatch.setattr(arr_service, "trigger_radarr_webhook_sync", lambda *a, **k: None, raising=False)
+
+    response = _post(client, url, body, headers={"X-Webhook-Token": SECRET})
+
+    assert response.status_code < 500

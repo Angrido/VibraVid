@@ -1041,6 +1041,20 @@ def test_local_cache_sends_what_is_on_the_client_and_stores_what_comes_back(base
     assert bridge.apply({}) is False
 
 
+def test_local_cache_refuses_names_that_leave_the_service_cache(base):
+    (base / "Conf").mkdir()
+    (base / "Conf" / "remote.json").write_text("{}", encoding="utf-8")
+
+    changed = LocalCache().apply({
+        "../../../Conf": {"remote": {"servers": ["evil"]}},
+        "svc": {"../../../Conf/remote": None, ".hidden": {"a": 1}, "ok": {"a": 1}},
+    })
+
+    assert changed is True
+    assert (base / "Conf" / "remote.json").read_text(encoding="utf-8") == "{}"
+    assert sorted(_files(base)) == sorted(str(Path(p)) for p in ("Conf/remote.json", ".cache/services/svc/ok.json"))
+
+
 def test_local_cache_skips_files_that_are_too_big(base):
     disk_cache.save("svc", "small", {"n": 1})
     disk_cache.save("svc", "big", {"blob": "x" * (LocalCache.MAX_FILE_BYTES + 10)})

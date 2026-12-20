@@ -170,18 +170,23 @@ def _resolve_episode_artwork(items: list[dict[str, Any]]) -> tuple[dict[Any, str
     return art, info
 
 
+MAX_POSTER_ITEMS = 200
+
+
 def resolve_tmdb_posters(request: HttpRequest) -> JsonResponse:
     """Resolve TMDB posters and episode info for a batch of items."""
     if request.method != "POST":
         return JsonResponse({"status": "error", "message": "Method not allowed"}, status=405)
 
     try:
-        items = json.loads(request.body).get("items", [])
-    except (ValueError, TypeError) as e:
-        return JsonResponse({"status": "error", "message": str(e)}, status=400)
+        body = json.loads(request.body)
+    except (ValueError, TypeError):
+        body = None
+    if not isinstance(body, dict):
+        return JsonResponse({"status": "error", "message": "Invalid JSON body"}, status=400)
 
-
-    items = [i for i in items if isinstance(i, dict)] if isinstance(items, list) else []
+    items = body.get("items", [])
+    items = [i for i in items if isinstance(i, dict)][:MAX_POSTER_ITEMS] if isinstance(items, list) else []
     def _is_episode(item: dict[str, Any]) -> bool:
         return item.get("season") not in (None, "") and item.get("episode") not in (None, "")
 

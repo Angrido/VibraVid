@@ -1107,7 +1107,7 @@ def trigger_sonarr_webhook_sync(event_data: dict) -> int:
         logger.warning("[Sonarr WH] Webhook payload missing series.id — ignoring")
         return 0
 
-    event_type = event_data.get("eventType", "").lower()
+    event_type = str(event_data.get("eventType") or "").lower()
     logger.info(f"[Sonarr WH] eventType={event_type}, seriesId={series_id}, title='{series_data.get('title')}'")
 
     # Get series details directly from Sonarr (don't rely on missing items list)
@@ -1335,7 +1335,7 @@ def trigger_radarr_webhook_sync(event_data: dict) -> int:
         logger.warning("[Radarr WH] Webhook payload missing movie.id — ignoring")
         return 0
 
-    event_type = event_data.get("eventType", "").lower()
+    event_type = str(event_data.get("eventType") or "").lower()
     logger.info(f"[Radarr WH] eventType={event_type}, movieId={movie_id}, title='{movie_data.get('title')}'")
 
     # Get movie details directly from Radarr (don't rely on missing items list)

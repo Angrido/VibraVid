@@ -106,6 +106,8 @@ def start_download(request: HttpRequest) -> HttpResponse:
     try:
         item_payload = json.loads(item_payload_raw)
     except (ValueError, TypeError):
+        item_payload = None
+    if not isinstance(item_payload, dict):
         messages.error(request, "Invalid payload")
         return redirect("search_home")
 
@@ -123,6 +125,7 @@ def start_download(request: HttpRequest) -> HttpResponse:
     # Check for series episode selection
     if media_type == "Serie" and season and not episode:
         messages.error(request, "Select at least one episode before downloading!")
+        return redirect("search_home")
 
     quality = form.cleaned_data.get("quality") or None
 

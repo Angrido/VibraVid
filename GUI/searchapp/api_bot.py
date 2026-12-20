@@ -19,6 +19,7 @@ from searchapp.api.base import Entries
 from VibraVid.utils import config_manager
 
 from . import _download_infra as _dl
+from . import security
 from ._download_infra import scheduled_downloads, scheduled_downloads_lock
 from .views import (
     _media_item_to_display_dict,
@@ -35,17 +36,6 @@ def _bot_secret() -> str:
     return (os.environ.get("VIBRAVID_BOT_SECRET") or "").strip()
 
 
-def _could_be_forged_by_another_site(request: HttpRequest) -> bool:
-    """True for a request a page on another site could have sent through the user's browser.
-
-    An HTML form can only send urlencoded, multipart or text/plain bodies, and a cross-site fetch with a JSON body
-    needs a CORS preflight that is never granted. The bot's own client always posts JSON (docker/telegram_bot/common.py).
-    """
-    if request.headers.get("Sec-Fetch-Site") == "cross-site":
-        return True
-    return request.method == "POST" and request.content_type != "application/json"
-
-
 def require_bot_secret(view):
     """Rejects the call if the shared secret is missing — but only if one is set."""
     @wraps(view)
@@ -53,7 +43,7 @@ def require_bot_secret(view):
         expected = _bot_secret()
         if not expected:
             # The views are csrf_exempt: with no secret, refuse what another site could forge (start or cancel downloads).
-            if _could_be_forged_by_another_site(request):
+            if security.could_be_forged_by_another_site(request):
                 log.warning("[bot] chiamata rifiutata su %s: richiesta da un altro sito o non JSON", request.path)
                 return JsonResponse({"error": "richiesta non consentita"}, status=403)
             return view(request, *args, **kwargs)
@@ -298,8 +288,9 @@ def bot_status(request: HttpRequest) -> JsonResponse:
     try:
         total, used, free = shutil.disk_usage(root)
         disk = {"total": total, "used": used, "free": free, "path": str(root)}
-    except Exception as e:  # noqa: BLE001 - Django resilience boundary
-        disk = {"error": str(e), "path": str(root)}
+    except OSError:
+        log.warning("[bot] disk usage unavailable for %s", root, exc_info=True)
+        disk = {"error": "disk usage unavailable", "path": str(root)}
 
     try:
         active = len(_dl.download_tracker.get_active_downloads())

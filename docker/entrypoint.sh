@@ -10,6 +10,10 @@ set -e
 CURRENT_UID=$(id -u appuser)
 CURRENT_GID=$(id -g appuser)
 
+if [ "$PUID" = "0" ] || [ "$PGID" = "0" ]; then
+    echo "VibraVid: WARNING PUID/PGID=0 runs the app as root; use the uid/gid that owns your media folders instead" >&2
+fi
+
 if [ -n "$PUID" ] && [ "$PUID" != "$CURRENT_UID" ]; then
     usermod -o -u "$PUID" appuser
 fi
