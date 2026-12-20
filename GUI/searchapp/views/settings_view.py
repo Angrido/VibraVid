@@ -134,6 +134,9 @@ def upload_service_zip(request: HttpRequest) -> JsonResponse:
             svc_name = os.path.basename(svc_rel).lower()
             init_path = os.path.join(svc_path, "__init__.py")
 
+            if not services_admin._NAME_RE.fullmatch(svc_name):
+                errors.append(f"'{svc_name}': only letters, digits and underscores are allowed in a service name")
+                continue
             if svc_name.startswith("_") or svc_name in {"base", "_base"}:
                 errors.append(f"'{svc_name}': reserved name, cannot be installed as a service")
                 continue
