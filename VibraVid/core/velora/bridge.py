@@ -12,7 +12,6 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
 
 from VibraVid.core.velora.util.formatting import (
     SpeedWindow,
@@ -22,6 +21,7 @@ from VibraVid.core.velora.util.formatting import (
     resolve_display_total,
 )
 from VibraVid.setup import get_velora_path
+from VibraVid.utils.log_redaction import header_names, redact_url
 
 logger = logging.getLogger("velora_bridge")
 _QUEUE_SENTINEL = object()
@@ -121,37 +121,9 @@ def _stop_process_orderly(process: subprocess.Popen[str], graceful_timeout: floa
     _terminate_process_tree(process, graceful_timeout=graceful_timeout)
 
 
-def _format_header_keys(headers: dict[str, Any] | None) -> str:
-    """Return a comma-separated, sorted list of non-sensitive header key names."""
-    if not headers:
-        return ""
-    keys = [str(k) for k in headers.keys() if str(k).strip()]
-    if not keys:
-        return ""
-
-    filtered = [k for k in keys if k.lower() not in {"authorization", "cookie"}]
-    display_keys = filtered or keys
-    return ",".join(sorted(display_keys))
-
-
-
-def _redact_url_for_log(url: str) -> str:
-    """Log only a URL's scheme and host. Tokens may live in its path, query, fragment, or userinfo."""
-    try:
-        parsed = urlsplit(url)
-        if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
-            return "[redacted URL]"
-        host = parsed.hostname
-        if ":" in host:
-            host = f"[{host}]"
-        return f"{parsed.scheme.lower()}://{host}"
-    except (TypeError, ValueError):
-        return "[redacted URL]"
-
-
 def _redact_urls_in_text(value: object) -> str:
     """Remove sensitive URL components from arbitrary downloader diagnostics."""
-    return _LOG_URL_RE.sub(lambda match: _redact_url_for_log(match.group()), str(value))
+    return _LOG_URL_RE.sub(lambda match: redact_url(match.group()), str(value))
 
 
 def _describe_non_json_line(line: str) -> str:
@@ -167,9 +139,9 @@ def _format_bridge_event(event: dict[str, Any]) -> str:
     event_name = (event.get("event") or "").lower()
     label = _redact_urls_in_text(event.get("display_label") or event.get("label") or event.get("task_key") or "download")
     raw_url = event.get("url") or ""
-    url = _redact_url_for_log(str(raw_url)) if raw_url else ""
+    url = redact_url(str(raw_url)) if raw_url else ""
     path = _redact_urls_in_text(event.get("path") or "")
-    headers = _format_header_keys(event.get("headers") if isinstance(event.get("headers"), dict) else None)
+    headers = header_names(event.get("headers") if isinstance(event.get("headers"), dict) else None)
     elapsed_seconds = event.get("elapsed_seconds")
 
     if event_name == "start":

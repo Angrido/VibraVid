@@ -120,3 +120,54 @@ def test_a_deliberate_stop_is_never_retried(monkeypatch, downloader):
 
     assert len(client.requests) == 1  # no retry attempted
     assert downloader._retryable_error is False
+
+
+class _FailingOnceClient(_FakeClient):
+    def __init__(self, failures, responses):
+        super().__init__(responses)
+        self._failures = failures
+
+    def get(self, url, headers=None, stream=True):
+        if self._failures:
+            self._failures -= 1
+            self.requests.append({"url": url, "headers": headers, "failed": True})
+            raise ConnectionError("Could not resolve host")
+        return super().get(url, headers=headers, stream=stream)
+
+
+def test_a_failed_resume_request_is_retried(monkeypatch, downloader):
+    monkeypatch.setattr(mp4, "RETRY_COUNT", 3)
+    first = _FakeResponse(200, {"content-length": "16"}, [b"AAAA", b"BBBB"], raise_after_index=1)
+    second = _FakeResponse(206, {}, [b"CCCC", b"DDDD"])
+    client = _FakeClient([first])
+    client.get = _flaky_after_first(client, second)
+
+    downloader._stream_to_disk(client, {}, _FakeBarManager())
+
+    with open(downloader._temp_path, "rb") as fh:
+        assert fh.read() == b"AAAABBBBCCCCDDDD"
+
+
+def _flaky_after_first(client, resumed):
+    calls = {"n": 0}
+    original = client.get
+
+    def get(url, headers=None, stream=True):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return original(url, headers=headers, stream=stream)
+        if calls["n"] == 2:
+            raise ConnectionError("Could not resolve host")
+        return resumed
+
+    return get
+
+
+def test_request_errors_give_up_after_the_retry_budget(monkeypatch, downloader):
+    monkeypatch.setattr(mp4, "RETRY_COUNT", 1)
+    client = _FailingOnceClient(5, [])
+
+    with pytest.raises(ConnectionError):
+        downloader._stream_to_disk(client, {}, _FakeBarManager())
+
+    assert len(client.requests) == 2

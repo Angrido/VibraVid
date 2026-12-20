@@ -234,7 +234,11 @@ class DRMManager:
                 break
 
             logger.info(f"Querying {name} DB for {len(missing)} {drm_type} KID(s) | PSSH={pssh_val}" if pssh_val else f"Querying {name} DB for {len(missing)} {drm_type} KID(s)")
-            keys = list(vdb.get_keys_by_kids(base_license_url, missing, pssh_val) or [])
+            try:
+                keys = list(vdb.get_keys_by_kids(base_license_url, missing, pssh_val) or [])
+            except Exception as exc:
+                logger.warning(f"{name} DB lookup failed, trying the next source: {exc}")
+                continue
             kid_flags.update(getattr(vdb, "last_key_flags", None) or {})
 
             # Dropped keys that are all-zero (unusable)
@@ -308,7 +312,7 @@ class DRMManager:
                     except Exception as e:
                         logger.debug(f"report_wrong_key failed for {kid} on {vdb.name} (non-fatal): {e}")
 
-        thread = threading.Thread(target=_run, daemon=True, name="report-wrong-key")
+        thread = threading.Thread(target=context_tracker.bind(_run), daemon=True, name="report-wrong-key")
         thread.start()
         return thread
 
@@ -336,7 +340,7 @@ class DRMManager:
                 except Exception as e:
                     logger.error(f"Failed to replace wrong key on {vdb.name} (will continue): {e}")
 
-        thread = threading.Thread(target=_run, daemon=False, name="replace-wrong-key")
+        thread = threading.Thread(target=context_tracker.bind(_run), daemon=False, name="replace-wrong-key")
         thread.start()
         return thread
 

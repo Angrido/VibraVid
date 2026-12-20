@@ -12,6 +12,7 @@ from urllib.parse import urlsplit, urlunsplit
 from VibraVid.core.decryptor import Decryptor, KeysManager
 from VibraVid.core.manifest.stream import format_duration
 from VibraVid.core.ui.bar_manager import DownloadBarManager, console
+from VibraVid.core.ui.tracker import context_tracker
 from VibraVid.setup import get_ffmpeg_path
 from VibraVid.utils import config_manager
 from VibraVid.utils.http_client import create_client, get_with_retry
@@ -558,7 +559,7 @@ class VodStreamMixin:
                     logger.debug("Ignored error in a best-effort step", exc_info=True)
                 _cleanup()
 
-        t = threading.Thread(target=_run, daemon=True, name=f"key-trial-{getattr(stream, 'id', '?')}")
+        t = threading.Thread(target=context_tracker.bind(_run), daemon=True, name=f"key-trial-{getattr(stream, 'id', '?')}")
         t.start()
 
     def _skipped_track_bar_label(self, stream, task_key: str) -> str:

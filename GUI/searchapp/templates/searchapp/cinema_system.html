@@ -378,7 +378,13 @@
 		var headers = { "X-CSRFToken": CSRF };
 		if (json) headers["Content-Type"] = "application/json";
 		return fetch(url, { method: "POST", headers: headers, body: body })
-			.then(function (r) { return r.json(); });
+			.then(function (r) {
+				return r.json().catch(function () {
+					return { success: false, error: r.status === 401
+						? t("Your session has expired. Sign in again.")
+						: t("Unexpected reply from the server (HTTP {status}).").replace("{status}", r.status) };
+				});
+			});
 	}
 	function say(node, text, kind) {
 		node.textContent = text || "";
@@ -526,11 +532,13 @@
 
 	document.querySelectorAll("[data-save]").forEach(function (b) {
 		b.addEventListener("click", function () {
-			var which = this.dataset.save;
+			var button = this;
+			var which = button.dataset.save;
 			var content = editor[which].value.trim();
 			var msg = fileMsg(which);
 
 			if (!content) { say(msg, "The file is empty.", "bad"); return; }
+			button.disabled = true;
 			// Il TOML lo valida il server (non c'è un parser TOML in pagina).
 			say(msg, "Saving…");
 			post(URL_SAVE, JSON.stringify({ file_type: which, content: content }), true)
@@ -540,7 +548,8 @@
 					if (which === "config") rememberArr(data.parsed && data.parsed.ARR);
 					say(msg, data.message || "Saved.", "good");
 				})
-				.catch(function (err) { say(msg, "Save failed: " + err.message, "bad"); });
+				.catch(function (err) { say(msg, "Save failed: " + err.message, "bad"); })
+				.finally(function () { button.disabled = false; });
 		});
 	});
 
@@ -646,8 +655,9 @@
 	});
 
 	el("cn-arr-save").addEventListener("click", function () {
-		// Il server fonde ARR dentro config.toml senza toccare commenti e resto del file.
+		var button = this;
 		var arr = merge(arrOriginal, readArr());
+		button.disabled = true;
 
 		say(arrMsg, "Saving…");
 		post(URL_SAVE, JSON.stringify({ file_type: "config", patch: { ARR: arr } }), true)
@@ -658,7 +668,8 @@
 				arrOriginal = JSON.parse(JSON.stringify(data.parsed.ARR || arr));
 				say(arrMsg, "ARR settings saved.", "good");
 			})
-			.catch(function (err) { say(arrMsg, "Save failed: " + err.message, "bad"); });
+			.catch(function (err) { say(arrMsg, "Save failed: " + err.message, "bad"); })
+			.finally(function () { button.disabled = false; });
 	});
 
 	function arrStatus() {
@@ -680,10 +691,10 @@
 					if (data.radarr_webhook_enabled) on.push("Radarr");
 				}
 				var s = data.stats || {};
-				el("cn-arr-state").textContent =
-					(on.length ? on.join(" + ") : "active") +
-					" · " + (s.pending || 0) + " pending, " + (s.downloading || 0) + " downloading, " +
-					(s.completed || 0) + " done, " + (s.failed || 0) + " failed";
+				var counts = t("{pending} pending, {downloading} downloading, {done} done, {failed} failed")
+					.replace("{pending}", s.pending || 0).replace("{downloading}", s.downloading || 0)
+					.replace("{done}", s.completed || 0).replace("{failed}", s.failed || 0);
+				el("cn-arr-state").textContent = (on.length ? on.join(" + ") : t("active")) + " · " + counts;
 
 				["seerr", "sonarr", "radarr"].forEach(function (src) {
 					var payload = data["last_" + src + "_test_payload"];
@@ -825,7 +836,7 @@
 			removeBtn.className = "cn-mini is-icon";
 			removeBtn.type = "button";
 			removeBtn.title = "Remove";
-			removeBtn.setAttribute("aria-label", "Remove");
+			removeBtn.setAttribute("aria-label", window.t("Remove custom options for {provider}").replace("{provider}", site));
 			removeBtn.dataset.removeExtraArgs = site;
 			removeBtn.innerHTML = '<svg class="cn-ico is-sm" aria-hidden="true"><use href="#i-x"/></svg>';
 

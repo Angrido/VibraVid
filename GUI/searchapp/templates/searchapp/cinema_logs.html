@@ -177,8 +177,12 @@
 				renderLogList("cn-logs-list-logs", "logs", appFiles);
 				renderLogList("cn-logs-list-arr", "arr", arrFiles);
 			})
-			.catch(function (err) {
-				logsCurrentTitle.textContent = t("Could not load log list: {error}").replace("{error}", err.message);
+			.catch(function () {
+				["cn-logs-list-logs", "cn-logs-list-arr"].forEach(function (id) {
+					var container = el(id);
+					container.removeAttribute("aria-busy");
+					container.innerHTML = '<p class="cn-empty">' + t("Could not load the log list. Reload the page to try again.") + "</p>";
+				});
 			});
 	}
 

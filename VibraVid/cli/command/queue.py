@@ -73,10 +73,16 @@ def _load_queue(path: str) -> dict:
             data = json.load(fh)
         if isinstance(data, dict) and isinstance(data.get("items"), list):
             return data
+        raise ValueError("no item list")
     except FileNotFoundError:
         pass
-    except Exception as e:
-        logger.warning(f"[queue] could not parse {path}, starting fresh: {e}")
+    except (OSError, ValueError) as e:
+        backup = f"{path}.corrupt-{int(time.time())}"
+        try:
+            os.replace(path, backup)
+            logger.warning(f"[queue] could not parse {path} ({e}); kept it as {backup} and started a new queue")
+        except OSError:
+            logger.warning(f"[queue] could not parse {path}, starting fresh: {e}")
     return {"version": 1, "items": []}
 
 

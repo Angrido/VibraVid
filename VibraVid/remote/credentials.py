@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from contextlib import contextmanager
 
 from VibraVid.services._base.login_status import Login
@@ -58,6 +59,13 @@ def apply_updates(login_data: dict, updates: dict) -> bool:
     return changed
 
 
+_CACHE_NAME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
+
+
+def _is_cache_name(value) -> bool:
+    return isinstance(value, str) and bool(_CACHE_NAME_RE.fullmatch(value)) and ".." not in value
+
+
 class LocalCache:
     MAX_FILE_BYTES = 1024 * 1024
     MAX_TOTAL_BYTES = 3 * 1024 * 1024
@@ -99,7 +107,11 @@ class LocalCache:
 
         changed = False
         for service, files in (updates or {}).items():
-            for name, value in (files or {}).items():
+            if not _is_cache_name(service) or not isinstance(files, dict):
+                continue
+            for name, value in files.items():
+                if not _is_cache_name(name):
+                    continue
                 if value is None:
                     disk_cache.invalidate(service, name)
                 else:

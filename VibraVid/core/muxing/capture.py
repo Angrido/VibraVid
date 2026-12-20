@@ -323,8 +323,6 @@ def capture_ffmpeg_real_time(
 
     progress_data = ProgressData()
 
-    _parent_download_id = context_tracker.download_id
-    _parent_is_parallel = context_tracker.is_parallel_cli
     process: subprocess.Popen | None = None
     output_thread: threading.Thread | None = None
     timed_out = False
@@ -344,11 +342,9 @@ def capture_ffmpeg_real_time(
         )
 
         def _output_worker():
-            context_tracker.download_id = _parent_download_id
-            context_tracker.is_parallel_cli = _parent_is_parallel
             capture_output(process, description, progress_data, terminate_flag, total_duration, output_path)
 
-        output_thread = threading.Thread(target=_output_worker, daemon=True)
+        output_thread = threading.Thread(target=context_tracker.bind(_output_worker), daemon=True)
         output_thread.start()
 
         try:

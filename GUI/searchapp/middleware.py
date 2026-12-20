@@ -36,7 +36,7 @@ class LoginRequiredMiddleware:
             return self.get_response(request)
 
         path = request.path
-        if path.startswith(security.EXEMPT_PREFIXES) or request.session.get(security.SESSION_KEY):
+        if path.startswith(security.EXEMPT_PREFIXES) or security.session_authenticated(request.session):
             return self.get_response(request)
         if path.startswith(security.BOT_TOKEN_PATHS) and security.bot_token_valid(request):
             return self.get_response(request)

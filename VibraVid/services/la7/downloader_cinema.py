@@ -12,6 +12,7 @@ from VibraVid.services._base import Entries, movie_folder
 from VibraVid.services._base.tv_display_manager import map_movie_path
 from VibraVid.utils import config_manager, os_manager, start_message
 from VibraVid.utils.http_client import create_client, get_userAgent
+from VibraVid.utils.log_redaction import redact_url
 
 from .client import get_playback_info
 
@@ -96,7 +97,7 @@ def download_film_cinema(select_title: Entries):
     
     # Build Widevine license URL and headers (Kodi plugin approach)
     license_url, license_headers = _build_widevine_license_info(select_title.url)
-    console.print(f"[cyan]Widevine license URL: {license_url}")
+    console.print(f"[cyan]Widevine license URL: {redact_url(license_url)}")
     
     console.print("[cyan]Attempting download with Widevine...")
     result = DASH_Downloader(

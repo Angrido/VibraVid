@@ -94,9 +94,11 @@
                 delete picker._pendingQualities;
                 populate(picker, result.qualities || []);
             }
-            status.textContent = (result.sample ? result.sample + ": " : "") +
-                (result.qualities?.length ? "Available: " + result.qualities.join(", ") + ". " : "") +
-                (result.message || "Other qualities: add to Watchlist and wait for availability.");
+            const parts = [];
+            if (result.sample) parts.push(result.sample + ":");
+            if (result.qualities?.length) parts.push(window.t("Available: {qualities}.").replace("{qualities}", result.qualities.join(", ")));
+            parts.push(window.t(result.message || "Other qualities: add to Watchlist and wait for availability."));
+            status.textContent = parts.join(" ");
             return result;
         } catch (error) {
             if (picker._generation === generation) {

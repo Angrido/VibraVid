@@ -1,6 +1,6 @@
 {% extends "searchapp/cinema_base.html" %}
 
-{% block title %}VibraVid{% endblock %}
+{% block title %}Downloads — VibraVid{% endblock %}
 
 {# c'è un hero: la barra parte trasparente e si riempie allo scroll #}
 
@@ -36,6 +36,8 @@
 		</div>
 	</div>
 </section>
+
+<p class="cn-msg is-bad" id="cn-dl-offline" role="alert" hidden>Can't reach VibraVid right now. The list below may be out of date; retrying automatically.</p>
 
 <section class="cn-strip" aria-labelledby="cn-h-now">
 	<div class="cn-strip-hd">
@@ -124,6 +126,12 @@
 	var esc = CN.esc, titleize = CN.titleize, duotone = CN.duotone, pct = CN.pct;
 	var posterCache = {};
 
+	function statusLabel(status) {
+		var key = String(status || "").toLowerCase();
+		if (key.indexOf("cancelling") === 0) return "Stopping...";
+		return { starting: "Starting", downloading: "Downloading" }[key] || status || "Running";
+	}
+
 	function outcome(d) {
 		var status = String(d.status || "").toLowerCase();
 		if (status === "completed" || status === "success") {
@@ -137,7 +145,7 @@
 		}
 		var why = String(d.error || "").split("\n")[0].trim();
 		if (why.length > 48) why = why.slice(0, 47) + "…";
-		return { label: "Failed", badge: "is-dead", rule: "var(--cn-hot)", note: why || "failed" };
+		return { label: "Failed", badge: "is-dead", rule: "var(--cn-bad)", note: why || "failed" };
 	}
 
 	function poster(item, opts) {
@@ -453,7 +461,7 @@
 		var p = pct(d.progress);
 
 		setHTML(kick,
-			'<span class="cn-st is-run"><span class="cn-eq" aria-hidden="true"><i></i><i></i><i></i></span>' + esc(d.status || "Running") + "</span>" +
+			'<span class="cn-st is-run"><span class="cn-eq" aria-hidden="true"><i></i><i></i><i></i></span>' + esc(statusLabel(d.status)) + "</span>" +
 			'<span class="cn-tag">' + esc(d.site) +
 			(d.is_anime ? " · anime" : "") + "</span>");
 
@@ -681,6 +689,7 @@
 	function refresh() {
 		return CN.fetchJSON(URL_DOWNLOADS)
 			.then(function (data) {
+				document.getElementById("cn-dl-offline").hidden = true;
 				var active = data.active || [];
 				var queue  = data.scheduled || [];
 				var hist   = data.history || [];
@@ -805,8 +814,13 @@
 				upgradePosters(active.concat(queue, hist.slice(0, 20)));
 			})
 			.catch(function () {
+				document.getElementById("cn-dl-offline").hidden = false;
 				["active", "queue", "hist"].forEach(function (key) {
-					if (document.getElementById("cn-reel-" + key).hasAttribute("aria-busy")) fill("cn-reel-" + key, "cn-empty-" + key, "cn-n-" + key, []);
+					var reel = document.getElementById("cn-reel-" + key);
+					if (reel.hasAttribute("aria-busy")) {
+						reel.removeAttribute("aria-busy");
+						reel.replaceChildren();
+					}
 				});
 			});
 	}

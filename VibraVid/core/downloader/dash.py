@@ -24,6 +24,7 @@ from VibraVid.core.velora.util.formatting import (
 )
 from VibraVid.utils import config_manager, os_manager
 from VibraVid.utils.http_client import create_client, get_headers
+from VibraVid.utils.log_redaction import redact_url
 
 from .base import BaseDownloader, DownloadResult
 from .drm_keys import effective_manual_key, fetch_drm_keys, selected_video_height
@@ -229,7 +230,7 @@ class DASH_Downloader(BaseDownloader):
         self.license_headers = license_headers
         self.license_certificate = license_certificate
         self.license_data = license_data
-        logger.info(f"DASH Downloader initialized with MPD URL: {self.mpd_url}, License URL: {self.license_url}, DRM Preference: {drm_preference}, Key provided: {'yes' if key else 'no'}")
+        logger.info(f"DASH Downloader initialized with MPD URL: {redact_url(self.mpd_url)}, License URL: {redact_url(self.license_url)}, DRM Preference: {drm_preference}, Key provided: {'yes' if key else 'no'}")
 
         self.drm_preference = drm_preference
         self.key = effective_manual_key(key)

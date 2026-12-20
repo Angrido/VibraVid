@@ -256,7 +256,7 @@ class DownloadsScreen(Screen):
     def _on_play_file(self) -> None:
         path = self._get_selected_completed_path()
         if not path or path == "-":
-            self.app.notify("Nessun file valido selezionato", severity="warning")
+            self.app.notify(t("no_valid_file_selected"), severity="warning")
             return
         success, msg = open_file(path)
         severity = "information" if success else "error"

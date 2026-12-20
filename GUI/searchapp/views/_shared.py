@@ -246,6 +246,21 @@ def _log_gui_equivalent_command(site: str, item_payload: dict[str, Any], season:
         pass
 
 
+def _expand_episode_selection(episodes: str, available: set[int]) -> list[int]:
+    planned: set[int] = set()
+    for part in str(episodes).split(","):
+        part = part.strip()
+        if part == "*":
+            planned.update(available)
+        elif "-" in part:
+            first, last = part.split("-", 1)
+            low, high = int(first), int(last) if last.isdigit() else max(available)
+            planned.update(n for n in available if low <= n <= high)
+        else:
+            planned.add(int(part))
+    return sorted(planned & available)
+
+
 def _run_download_in_thread(
     site: str, item_payload: dict[str, Any], season: str = None, episodes: str = None,
     media_type: str = "Film", output_path: str = None, audio_format: str = None,
@@ -301,17 +316,7 @@ def _run_download_in_thread(
                 selected = metadata[position - 1]
             available = {int(ep.number) for ep in selected.episodes} if selected else set()
             if available:
-                planned = set()
-                for part in str(episodes).split(","):
-                    part = part.strip()
-                    if part == "*":
-                        planned.update(available)
-                    elif "-" in part:
-                        first, last = part.split("-", 1)
-                        planned.update(range(int(first), int(last) + 1 if last.isdigit() else max(available) + 1))
-                    else:
-                        planned.add(int(part))
-                planned_episodes = sorted(planned & available)
+                planned_episodes = _expand_episode_selection(episodes, available)
                 if audio_language and planned_episodes:
                     episodes = ",".join(map(str, planned_episodes))
         except Exception:
@@ -495,6 +500,8 @@ def _handle_series_download(request: HttpRequest) -> HttpResponse:
 
     try:
         item_payload = json.loads(item_payload_raw)
+        if not isinstance(item_payload, dict):
+            raise TypeError("payload is not an object")
         audio_language = normalize_audio_language(request.POST.get("audio_language") or item_payload.get("_audio_language"))
         if audio_language:
             track_options["audio_language"] = audio_language
@@ -575,8 +582,9 @@ def _handle_series_download(request: HttpRequest) -> HttpResponse:
             logger.error("episode_param is empty/None!")
             messages.error(request, "No episode selected.")
             from django.urls import reverse
-            url = reverse('series_detail') + f"?source_alias={source_alias}&item_payload={item_payload_raw}"
-            return redirect(url)
+            from django.utils.http import urlencode
+            query = urlencode({"source_alias": source_alias, "item_payload": item_payload_raw})
+            return redirect(f"{reverse('series_detail')}?{query}")
 
         logger.debug("Proceeding with episodes: %s", episode_param)
         _run_download_in_thread(

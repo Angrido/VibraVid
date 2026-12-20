@@ -108,11 +108,26 @@ class SystemScreen(Screen):
         self._load_system_info()
         self.notify("System diagnostics refreshed", severity="information")
 
+    @work(thread=True, exclusive=True, group="dependency-report")
     def _load_dependencies(self) -> None:
-        table = self.query_one("#deps-table", DataTable)
+        try:
+            report = dependency_report()
+        except (OSError, ValueError):
+            logger.exception("Dependency report failed")
+            report = []
+        try:
+            self.app.call_from_thread(self._show_dependencies, report)
+        except RuntimeError:
+            return
+
+    def _show_dependencies(self, report: list[dict]) -> None:
+        try:
+            table = self.query_one("#deps-table", DataTable)
+        except NoMatches:
+            return
         table.clear()
 
-        for dep in dependency_report():
+        for dep in report:
             status_str = "[green]OK[/]" if dep["found"] else "[red]Missing[/]"
             version_str = f"v{dep['version']}" if dep["version"] else "-"
             table.add_row(dep["name"], status_str, version_str, dep["path"] or "Not found")

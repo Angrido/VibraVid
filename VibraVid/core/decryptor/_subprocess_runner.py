@@ -102,6 +102,16 @@ def _render_bar(percent: int, length: int = 10) -> str:
     return f"{bar} [dim]{percent:3d}%[/dim]"
 
 
+def _kill_if_running(process: subprocess.Popen | None) -> None:
+    if process is None or process.poll() is not None:
+        return
+    process.kill()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        logger.warning(f"Process {process.pid} did not exit after kill")
+
+
 def run_with_progress(
     cmd: list,
     label: str,
@@ -245,7 +255,6 @@ def run_with_progress(
                 last_rendered_percent = progress_percent
 
             if timeout_seconds and (time.monotonic() - start_wait) > timeout_seconds:
-                process.kill()
                 return False, f"Timeout after {timeout_seconds}s"
 
             try:
@@ -262,6 +271,7 @@ def run_with_progress(
         return False, str(exc)
     finally:
         stop_monitor.set()
+        _kill_if_running(process_holder["process"])
 
     final_percent = 100 if process.returncode == 0 else progress_percent
     final_size = os.path.getsize(output_path) if os.path.exists(output_path) else 0

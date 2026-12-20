@@ -68,27 +68,27 @@ def removable_services() -> list[str]:
 def remove_service(name) -> str:
     """Delete the uploaded service folder ``name`` and return its name; raises ``ServiceRemovalError`` otherwise."""
     if not isinstance(name, str) or not _NAME_RE.fullmatch(name.strip()):
-        raise ServiceRemovalError(400, "Nome del servizio non valido.")
+        raise ServiceRemovalError(400, "Invalid service name.")
     name = name.strip()
 
     if name in BUILTIN_SERVICES:
-        raise ServiceRemovalError(403, f"'{name}' è un servizio incluso nel progetto e non può essere rimosso.")
+        raise ServiceRemovalError(403, f"'{name}' is a built-in service and cannot be removed.")
 
     # The name only selects among the folders that exist on disk: it is never joined into a path itself.
     base = os.path.realpath(services_dir())
     folder = next((entry for entry in os.listdir(base) if entry == name), None) if os.path.isdir(base) else None
     if folder is None:
-        raise ServiceRemovalError(404, f"Servizio '{name}' non trovato tra quelli caricati.")
+        raise ServiceRemovalError(404, f"Service '{name}' is not among the uploaded ones.")
     
     target = os.path.join(base, folder)
     if os.path.islink(target):
-        raise ServiceRemovalError(403, f"'{name}' è un collegamento simbolico: non viene rimosso.")
+        raise ServiceRemovalError(403, f"'{name}' is a symbolic link and is not removed.")
     
     if name not in removable_services():
-        raise ServiceRemovalError(404, f"Servizio '{name}' non trovato tra quelli caricati.")
+        raise ServiceRemovalError(404, f"Service '{name}' is not among the uploaded ones.")
     
     if os.path.dirname(os.path.realpath(target)) != base:
-        raise ServiceRemovalError(403, f"'{name}' non si trova nella cartella dei servizi.")
+        raise ServiceRemovalError(403, f"'{name}' is not inside the services folder.")
 
     shutil.rmtree(target)
     return name

@@ -47,6 +47,8 @@ def parse_hls_variant_playlist(
     lines = content.splitlines()
     i = 0
     playlist_idx = 0
+    media_sequence_m = re.search(r"#EXT-X-MEDIA-SEQUENCE:(\d+)", content)
+    media_sequence = int(media_sequence_m.group(1)) if media_sequence_m else 0
     while i < len(lines):
         line = lines[i].strip()
 
@@ -106,6 +108,8 @@ def parse_hls_variant_playlist(
                     seg_enc = dict(current_enc)
                     if enc_override:
                         seg_enc.update(enc_override)
+                    if seg_enc.get("method") == "AES-128" and not seg_enc.get("iv"):
+                        seg_enc["iv"] = f"{media_sequence + playlist_idx:032x}"
 
                     seg_dict = {
                         "url": resolved_url,

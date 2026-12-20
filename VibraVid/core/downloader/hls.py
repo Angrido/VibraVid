@@ -21,6 +21,7 @@ from VibraVid.core.velora.util.formatting import (
 )
 from VibraVid.utils import config_manager
 from VibraVid.utils.http_client import get_headers
+from VibraVid.utils.log_redaction import redact_url
 
 from .base import BaseDownloader, DownloadResult
 from .drm_keys import effective_manual_key, fetch_drm_keys, selected_video_height
@@ -129,7 +130,7 @@ class HLS_Downloader(BaseDownloader):
                 self.hls_enc_override["key_bytes"] = hls_key
             if hls_iv:
                 self.hls_enc_override["iv"] = hls_iv.hex()
-        logger.info(f"Initialized HLS_Downloader with URL: {self.m3u8_url}, License URL: {self.license_url}, DRM Pref: {self.drm_preference}, Max Segments: {self.max_segments}, Max Time: {self.max_time}")
+        logger.info(f"Initialized HLS_Downloader with URL: {redact_url(self.m3u8_url)}, License URL: {redact_url(self.license_url)}, DRM Pref: {self.drm_preference}, Max Segments: {self.max_segments}, Max Time: {self.max_time}")
 
         self.drm_manager = DRMManager.for_site(context_tracker.site_name)
         if context_tracker.audio_filter and self.required_audio_languages and output_path:

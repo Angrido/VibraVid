@@ -10,7 +10,7 @@ $bg-overlay: #242428;
 $bg-selection: #2b2745;
 
 $fg-default: #d4d4d8;
-$fg-muted: #71717a;
+$fg-muted: #93939c;
 $fg-emphasis: #ffffff;
 
 $accent-primary: #a78bfa;

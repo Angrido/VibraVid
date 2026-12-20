@@ -1,11 +1,14 @@
 # 29.01.24
 
+import contextlib
 import copy
 import json
 import logging
 import os
 import re
+import shutil
 import sys
+import tempfile
 import threading
 import time
 from typing import Any
@@ -581,10 +584,18 @@ class ConfigManager:
     @staticmethod
     def _write_toml(path: str, text: str) -> None:
         """Replace *path* atomically, so a failure while writing never leaves a truncated config behind."""
-        tmp_path = path + ".tmp"
-        with open(tmp_path, "w", encoding="utf-8", newline="") as f:
-            f.write(text)
-        os.replace(tmp_path, path)
+        directory = os.path.dirname(os.path.abspath(path))
+        fd, tmp_path = tempfile.mkstemp(prefix=os.path.basename(path) + ".", suffix=".tmp", dir=directory)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+                f.write(text)
+            if os.path.exists(path):
+                shutil.copymode(path, tmp_path)
+            os.replace(tmp_path, path)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp_path)
+            raise
 
     def _precache_config_values(self) -> None:
         """Pre-cache commonly used configuration values."""

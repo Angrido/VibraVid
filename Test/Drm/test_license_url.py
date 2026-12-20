@@ -27,3 +27,10 @@ from VibraVid.utils.vault._url_utils import clean_license_url
 )
 def test_clean_license_url(raw, expected):
     assert clean_license_url(raw) == expected
+
+
+def test_license_failure_report_hides_tokens_and_header_values():
+    from VibraVid.utils.log_redaction import header_names, redact_url
+
+    assert redact_url("https://lic.example/wv?token=abc&sig=def") == "https://lic.example"
+    assert header_names({"Cookie": "sid=1", "Authorization": "Bearer x", "User-Agent": "ua"}) == "User-Agent"

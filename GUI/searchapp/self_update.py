@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -205,8 +206,8 @@ def _update_docker() -> dict:
     if not targets:
         return {"success": False, "message": "No compose file found."}
 
-    cfg_flags = " ".join(f"-f '{t}'" for t in targets)
-    compose = f"docker compose -p '{project}' --project-directory '{project_mount}' {cfg_flags}"
+    cfg_flags = " ".join(f"-f {shlex.quote(t)}" for t in targets)
+    compose = f"docker compose -p {shlex.quote(project)} --project-directory {shlex.quote(project_mount)} {cfg_flags}"
     script = f"sleep 2; {compose} pull && {compose} up -d --remove-orphans"
 
     helper = [

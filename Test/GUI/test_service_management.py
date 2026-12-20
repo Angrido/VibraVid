@@ -107,8 +107,16 @@ def test_upload_refuses_a_compiled_service_without_a_matching_build(client, serv
     response = _upload_zip(client, tmp_path, ["newsvc/newsvc_other_os_py399/newsvc.cpython-399-nowhere-os.so"])
 
     assert response.status_code == 400
-    assert any("nessuna build compatibile" in e for e in response.json()["errors"])
+    assert any("no build compatible" in e for e in response.json()["errors"])
     assert not (services / "newsvc").exists()
+
+
+def test_upload_refuses_a_service_name_that_could_not_be_removed_later(client, services, tmp_path):
+    response = _upload_zip(client, tmp_path, ["my-svc/__init__.py"])
+
+    assert response.status_code == 400
+    assert any("letters, digits and underscores" in e for e in response.json()["errors"])
+    assert not (services / "my-svc").exists()
 
 
 # --- the endpoint ------------------------------------------------------------------------------------------------------------

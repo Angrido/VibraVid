@@ -118,20 +118,20 @@ def reload_config(request: HttpRequest) -> JsonResponse:
 
         if file_type == "login":
             config_manager.reload_login_only()
-            message = "Login ricaricato"
+            message = "Login reloaded"
         elif file_type == "config":
             config_manager.reload_config_only()
-            message = "Config ricaricata"
+            message = "Config reloaded"
         else:
             config_manager.reload()
-            message = "Config ricaricata"
+            message = "Config reloaded"
         return JsonResponse({
             "success": True,
             "message": message
         })
     except Exception:
         logger.exception("Config reload failed")
-        return JsonResponse({"success": False, "error": "Errore nel reload: dettagli nei log."}, status=500)
+        return JsonResponse({"success": False, "error": "Could not reload: details in the logs."}, status=500)
 
 
 @require_http_methods(["GET"])

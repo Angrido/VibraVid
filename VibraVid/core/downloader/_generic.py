@@ -747,7 +747,7 @@ class Generic_Downloader(BaseDownloader):
         try:
             with bar as bm:
                 for i, entry in enumerate(self._direct_sources):
-                    t = threading.Thread(target=_run, args=(i, entry, bm), daemon=True)
+                    t = threading.Thread(target=context_tracker.bind(_run), args=(i, entry, bm), daemon=True)
                     threads.append(t)
                     t.start()
 
@@ -1625,7 +1625,7 @@ class Generic_Downloader(BaseDownloader):
                 for md, _ in self._active:
                     for s in md.streams:
                         if s.selected and not s.is_external and s.type in _MEDIA_TYPES:
-                            t = threading.Thread(target=_safe_download, args=(md, s, bm), daemon=True)
+                            t = threading.Thread(target=context_tracker.bind(_safe_download), args=(md, s, bm), daemon=True)
                             threads.append(t)
                             t.start()
 
@@ -1752,14 +1752,14 @@ class Generic_Downloader(BaseDownloader):
                     bm.add_prebuilt_tasks(md._get_prebuilt_tasks())
 
                 for i, entry in enumerate(self._direct_sources):
-                    t = threading.Thread(target=_run_direct, args=(i, entry, bm), daemon=True)
+                    t = threading.Thread(target=context_tracker.bind(_run_direct), args=(i, entry, bm), daemon=True)
                     threads.append(t)
                     t.start()
 
                 for md, _ in self._active:
                     for s in md.streams:
                         if s.selected and not s.is_external and s.type in _MEDIA_TYPES:
-                            t = threading.Thread(target=_safe_download, args=(md, s, bm), daemon=True)
+                            t = threading.Thread(target=context_tracker.bind(_safe_download), args=(md, s, bm), daemon=True)
                             threads.append(t)
                             t.start()
 

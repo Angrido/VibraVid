@@ -33,6 +33,21 @@ def _json_object(request: HttpRequest) -> dict | None:
     return payload if isinstance(payload, dict) else None
 
 
+def _json_dict(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _json_list(value) -> list:
+    return value if isinstance(value, list) else []
+
+
+def _reject_bad_token(request: HttpRequest, cfg: dict, section: str, source_tag: str) -> JsonResponse | None:
+    if security.webhook_token_valid(request, _json_dict(cfg.get(section)).get("webhook_secret", "")):
+        return None
+    logger.warning(f"[{source_tag} WEBHOOK] Missing or invalid webhook token")
+    return JsonResponse({"status": "error", "message": "Invalid webhook token"}, status=403)
+
+
 def _manual_mode_response(source_tag: str) -> JsonResponse:
     logger.info(f"[{source_tag} WEBHOOK] Automatic downloads are off, nothing will be downloaded")
     return JsonResponse({"status": "manual", "message": "Automatic downloads are off in VibraVid"}, status=200)
@@ -118,6 +133,10 @@ def seerr_webhook(request: HttpRequest) -> JsonResponse:
         logger.info("=" * 60)
 
         cfg = _load_arr_config()
+        rejected = _reject_bad_token(request, cfg, "seerr", "SEERR")
+        if rejected:
+            return rejected
+
         logger.info(f"[SEERR WEBHOOK] ARR enabled: {cfg.get('enabled')}")
         logger.info(f"[SEERR WEBHOOK] Seerr webhook enabled: {cfg.get('enable_seerr_webhook')}")
 
@@ -131,11 +150,6 @@ def seerr_webhook(request: HttpRequest) -> JsonResponse:
 
         if not automatic_downloads_enabled(cfg):
             return _manual_mode_response("SEERR")
-
-        # Validate webhook token
-        if not security.webhook_token_valid(request, cfg.get("seerr", {}).get("webhook_secret", "")):
-            logger.warning("[SEERR WEBHOOK] Missing or invalid webhook token")
-            return JsonResponse({"status": "error", "message": "Invalid webhook token"}, status=403)
 
         # Parse payload
         payload = _json_object(request)
@@ -155,7 +169,7 @@ def seerr_webhook(request: HttpRequest) -> JsonResponse:
             logger.warning(f"[SEERR WEBHOOK] Unknown notification_type: {notification_type}")
 
         # Log the event
-        media = payload.get("media", {}) or {}
+        media = _json_dict(payload.get("media"))
         media_type = str(media.get("media_type", "")).lower() or None
         tmdb_id = media.get("tmdbId")
         tmdb_id_str = str(tmdb_id) if tmdb_id is not None else None
@@ -260,6 +274,10 @@ def sonarr_webhook(request: HttpRequest) -> JsonResponse:
         logger.info("=" * 60)
 
         cfg = _load_arr_config()
+        rejected = _reject_bad_token(request, cfg, "sonarr_webhook", "SONARR")
+        if rejected:
+            return rejected
+
         logger.info(f"[SONARR WEBHOOK] ARR enabled: {cfg.get('enabled')}")
         logger.info(f"[SONARR WEBHOOK] Sonarr webhook enabled: {cfg.get('enable_sonarr_webhook')}")
 
@@ -274,10 +292,6 @@ def sonarr_webhook(request: HttpRequest) -> JsonResponse:
         if not automatic_downloads_enabled(cfg):
             return _manual_mode_response("SONARR")
 
-        if not security.webhook_token_valid(request, cfg.get("sonarr_webhook", {}).get("webhook_secret", "")):
-            logger.warning("[SONARR WEBHOOK] Missing or invalid webhook token")
-            return JsonResponse({"status": "error", "message": "Invalid webhook token"}, status=403)
-
         payload = _json_object(request)
         if payload is None:
             logger.error("[SONARR WEBHOOK] Invalid JSON in request body")
@@ -286,7 +300,7 @@ def sonarr_webhook(request: HttpRequest) -> JsonResponse:
         event_type = str(payload.get("eventType") or "UNKNOWN").upper()
         logger.info(f"[SONARR WEBHOOK] eventType: {event_type}")
 
-        series_data = payload.get("series", {}) or {}
+        series_data = _json_dict(payload.get("series"))
         # Keep the request thread network-free. A TVDB-only payload is resolved
         # to TMDB in the async worker below; never store tvdbId as a tmdbId.
         tmdb_id = series_data.get("tmdbId")
@@ -319,8 +333,7 @@ def sonarr_webhook(request: HttpRequest) -> JsonResponse:
         # - SeriesAdd: Series was added to Sonarr (usually after Seerr approval) -> sync missing episodes
         # - EpisodeFileDelete: a file was removed (trigger documented in arr.md) -> sync missing episodes
         if event_type in ("DOWNLOAD", "GRAB", "SERIESADD", "EPISODEFILEDELETE"):
-            series_data = payload.get("series", {})
-            episodes = payload.get("episodes", [])
+            episodes = _json_list(payload.get("episodes"))
             logger.info(f"[SONARR WEBHOOK] Series: {series_data.get('title')} (id={series_data.get('id')})")
             logger.info(f"[SONARR WEBHOOK] Episodes count: {len(episodes)}")
             logger.info(f"[SONARR WEBHOOK] Triggering sync for event {event_type}")
@@ -393,6 +406,10 @@ def radarr_webhook(request: HttpRequest) -> JsonResponse:
         logger.info("=" * 60)
 
         cfg = _load_arr_config()
+        rejected = _reject_bad_token(request, cfg, "radarr_webhook", "RADARR")
+        if rejected:
+            return rejected
+
         logger.info(f"[RADARR WEBHOOK] ARR enabled: {cfg.get('enabled')}")
         logger.info(f"[RADARR WEBHOOK] Radarr webhook enabled: {cfg.get('enable_radarr_webhook')}")
 
@@ -407,10 +424,6 @@ def radarr_webhook(request: HttpRequest) -> JsonResponse:
         if not automatic_downloads_enabled(cfg):
             return _manual_mode_response("RADARR")
 
-        if not security.webhook_token_valid(request, cfg.get("radarr_webhook", {}).get("webhook_secret", "")):
-            logger.warning("[RADARR WEBHOOK] Missing or invalid webhook token")
-            return JsonResponse({"status": "error", "message": "Invalid webhook token"}, status=403)
-
         payload = _json_object(request)
         if payload is None:
             logger.error("[RADARR WEBHOOK] Invalid JSON in request body")
@@ -419,7 +432,7 @@ def radarr_webhook(request: HttpRequest) -> JsonResponse:
         event_type = str(payload.get("eventType") or "UNKNOWN").upper()
         logger.info(f"[RADARR WEBHOOK] eventType: {event_type}")
 
-        movie_data = payload.get("movie", {}) or {}
+        movie_data = _json_dict(payload.get("movie"))
         tmdb_id = movie_data.get("tmdbId")
         tmdb_id_str = str(tmdb_id) if tmdb_id is not None else None
         _mark_native_webhook_seen(tmdb_id_str, "radarr")
@@ -445,7 +458,6 @@ def radarr_webhook(request: HttpRequest) -> JsonResponse:
                 "payload_preview": payload,
             })
 
-        movie_data = payload.get("movie", {})
         logger.info(f"[RADARR WEBHOOK] Movie: {movie_data.get('title')} (id={movie_data.get('id')})")
 
         def _async_sync():

@@ -13,6 +13,7 @@ from VibraVid.core.drm.cdm.remote.remote_cdm_api import RemoteCdmApi, build_remo
 from VibraVid.core.drm.system import accumulate_content_key, cdm_load_line, normalize_kid
 from VibraVid.setup import binary_paths, read_device_wvd
 from VibraVid.utils.http_client import create_client
+from VibraVid.utils.log_redaction import header_names, redact_url
 
 console = Console()
 logger = logging.getLogger(__name__)
@@ -222,8 +223,7 @@ def _get_widevine_keys(
 
             # Prepare headers (use original headers from fetch)
             req_headers = headers.copy() if headers else {}
-            if "Content-Type" not in req_headers:
-                req_headers["Content-Type"] = "application/octet-stream"
+            service_content_type = next((req_headers.pop(k) for k in list(req_headers) if k.lower() == "content-type"), None)
 
             if license_url is None:
                 logger.error("License URL is None")
@@ -238,8 +238,7 @@ def _get_widevine_keys(
                 req_headers["Content-Type"] = "text/plain"
                 post_kwargs = {"data": json.dumps(body, separators=(",", ":"))}
             else:
-                if "Content-Type" not in req_headers:
-                    req_headers["Content-Type"] = "application/octet-stream"
+                req_headers["Content-Type"] = service_content_type or "application/octet-stream"
                 post_kwargs = {"data": challenge}
 
             # Make license request
@@ -253,7 +252,7 @@ def _get_widevine_keys(
 
             if response.status_code != 200:
                 logger.error(f"License error for {kid_info}: HTTP {response.status_code}")
-                console.print(f"[red]Status error for {pssh}: {response.status_code}\nResponse text: {response.content.decode('latin-1')}\nLicense url: {license_url}\nHeaders: {req_headers}\n")
+                console.print(f"[red]Status error for {pssh}: {response.status_code}\nResponse text: {response.content.decode('latin-1')}\nLicense url: {redact_url(license_url)}\nHeaders: {header_names(req_headers)}\n")
                 continue
 
             # Parse license response
