@@ -486,7 +486,15 @@ class MP4FileDownloader:
             req_headers = {"Range": f"bytes={resume_from}-"} if resume_from else None
             mode = "ab" if resume_from else "wb"
 
-            response = client.get(self.url, headers=req_headers, stream=True)
+            try:
+                response = client.get(self.url, headers=req_headers, stream=True)
+            except Exception as exc:
+                if self._live_frag is not None or attempt >= RETRY_COUNT:
+                    raise
+                attempt += 1
+                logger.warning(f"Request failed ({type(exc).__name__}) — retrying {attempt}/{RETRY_COUNT}")
+                time.sleep(min(2.0 * attempt, 10.0))
+                continue
             try:
                 if resume_from and response.status_code == 200:
                     # Server ignored the Range request -- the only safe option is a full restart.
@@ -743,8 +751,7 @@ class MP4FileDownloader:
         # Kodi/Jellyfin .nfo + image next to the final file (opt-in, trusted TMDB match only).
         Sidecars.write_for(self.path, self._sidecar_target)
 
-        # GUI completion: a partial file must never report Done in the GUI.
-        if self._incomplete_err and context_tracker.is_gui:
+        if self._incomplete_err:
             err = self._incomplete_err if isinstance(self._incomplete_err, str) else "Download incomplete"
             self._complete_tracking(success=False, path=os.path.abspath(self.path), error=err)
         else:

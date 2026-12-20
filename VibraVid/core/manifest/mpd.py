@@ -1283,7 +1283,7 @@ class DashParser:
             if segment_seconds <= 0:
                 return None
 
-            current_number = int(elapsed // segment_seconds)
+            current_number = start_num + int(elapsed // segment_seconds) - 1
             buffer_depth = self._parse_iso_duration(self._root.get("timeShiftBufferDepth", ""))
             window_count = max(3, int(math.ceil(buffer_depth / segment_seconds)) if buffer_depth > 0 else 3)
             first_num = max(start_num, current_number - window_count + 1)

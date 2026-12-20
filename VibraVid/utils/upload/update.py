@@ -8,7 +8,9 @@ import logging
 import os
 import platform
 import re
+import shlex
 import stat
+import subprocess
 import sys
 import tempfile
 import time
@@ -332,16 +334,17 @@ def auto_update():
             os.chmod(new_exe, stat.S_IRWXU | stat.S_IRGRP | stat.S_IXGRP)
 
             script = current_exe + ".sh"
+            new_q, current_q, script_q = shlex.quote(new_exe), shlex.quote(current_exe), shlex.quote(script)
             with open(script, "w") as f:
-                f.write("#!/bin/bash\n")
+                f.write("#!/bin/sh\n")
                 f.write("sleep 2\n")
-                f.write(f'mv "{new_exe}" "{current_exe}"\n')
-                f.write(f'chmod +x "{current_exe}"\n')
-                f.write(f'"{current_exe}" &\n')
-                f.write(f'rm "{script}"\n')
+                f.write(f"mv {new_q} {current_q}\n")
+                f.write(f"chmod +x {current_q}\n")
+                f.write(f"{current_q} &\n")
+                f.write(f"rm {script_q}\n")
 
             os.chmod(script, stat.S_IRWXU)
-            os.system(f'nohup "{script}" &')
+            subprocess.Popen(["sh", script], start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
         console.print("[#00BCD4]Restarting...")
         sys.exit(0)
