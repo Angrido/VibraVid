@@ -227,7 +227,7 @@ class MediaDownloader(
                     except Exception as e:
                         logger.debug(f"report_wrong_key failed for {kid} on {getattr(vault, 'name', vault)} (non-fatal): {e}")
 
-        threading.Thread(target=_run, daemon=True, name="report-wrong-key").start()
+        threading.Thread(target=context_tracker.bind(_run), daemon=True, name="report-wrong-key").start()
 
     def _kids_poisoned(self, kids) -> str | None:
         """Return the first of *kids* already proven wrong-key, or None."""
@@ -320,31 +320,14 @@ class MediaDownloader(
                         self._unregister_loop(ext_loop)
                         ext_loop.close()
 
-                # context_tracker is threading.local()-backed, so a freshly spawned thread
-                # starts with the defaults, not the parent's values -- capture them here
-                # and reapply inside each worker (same pattern as capture.py's _output_worker).
-                _parent_skip_decrypt = context_tracker.skip_decrypt
-                _parent_no_livemux = context_tracker.no_livemux
-                _parent_force_livemux = context_tracker.force_livemux
-                _parent_no_live_decrypt = context_tracker.no_live_decrypt
-                _parent_site_name = context_tracker.site_name
-                _parent_no_concurrent = context_tracker.no_concurrent
-                _parent_log_engine_output = context_tracker.log_engine_output
-
                 def _run_stream(s) -> None:
-                    context_tracker.skip_decrypt = _parent_skip_decrypt
-                    context_tracker.no_livemux = _parent_no_livemux
-                    context_tracker.force_livemux = _parent_force_livemux
-                    context_tracker.no_live_decrypt = _parent_no_live_decrypt
-                    context_tracker.site_name = _parent_site_name
-                    context_tracker.no_concurrent = _parent_no_concurrent
-                    context_tracker.log_engine_output = _parent_log_engine_output
-                    context_tracker.http_version = _parent_http_version
                     try:
                         self._download_stream(s, bar_manager)
                     except Exception as exc:
                         logger.error(f"Stream download error ({s.type}/{s.language}): {exc}", exc_info=True)
                         self._record_track_done(self._stream_task_key(s), None)
+
+                _run_stream = context_tracker.bind(_run_stream)
 
                 # Live recordings can legitimately run far longer than join_interruptible's default 2h hard_timeout
                 is_live_session = any(getattr(s, "is_live", False) for s in selected_media)
