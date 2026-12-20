@@ -591,8 +591,6 @@ class ConfigManager:
                 f.write(text)
             if os.path.exists(path):
                 shutil.copymode(path, tmp_path)
-            elif os.path.basename(path) != "login.toml":
-                os.chmod(tmp_path, 0o644)
             os.replace(tmp_path, path)
         except BaseException:
             with contextlib.suppress(OSError):

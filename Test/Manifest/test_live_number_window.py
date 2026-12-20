@@ -25,3 +25,14 @@ def test_window_follows_a_large_start_number():
 
     assert last == 100009
     assert first == 100005
+
+
+def test_window_counts_from_the_period_start_when_numbers_follow_the_epoch():
+    period_start = 1_766_000_000.0
+    seconds_since_ast = period_start + 60.5
+    start_number = int(period_start // 6) + 1
+
+    first, last = _parser_started(seconds_since_ast)._estimate_live_number_window(6, 1, start_number, period_start)
+
+    assert last == start_number + 9
+    assert first == start_number + 5

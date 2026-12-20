@@ -110,11 +110,21 @@ class SystemScreen(Screen):
 
     @work(thread=True, exclusive=True, group="dependency-report")
     def _load_dependencies(self) -> None:
-        report = dependency_report()
-        self.app.call_from_thread(self._show_dependencies, report)
+        try:
+            report = dependency_report()
+        except (OSError, ValueError):
+            logger.exception("Dependency report failed")
+            report = []
+        try:
+            self.app.call_from_thread(self._show_dependencies, report)
+        except RuntimeError:
+            return
 
     def _show_dependencies(self, report: list[dict]) -> None:
-        table = self.query_one("#deps-table", DataTable)
+        try:
+            table = self.query_one("#deps-table", DataTable)
+        except NoMatches:
+            return
         table.clear()
 
         for dep in report:

@@ -1224,7 +1224,7 @@ class DashParser:
                 return
 
             if stream.duration <= 0 and self._manifest_is_live:
-                live_window = self._estimate_live_number_window(seg_duration, timescale, start_num)
+                live_window = self._estimate_live_number_window(seg_duration, timescale, start_num, period_start)
                 if not live_window:
                     logger.error("DashParser: live $Number$ template could not be windowed")
                     return
@@ -1262,7 +1262,7 @@ class DashParser:
             logger.error("DashParser: SegmentTemplate $Time$ without SegmentTimeline — skipping")
 
     def _estimate_live_number_window(
-        self, seg_duration: int, timescale: int, start_num: int
+        self, seg_duration: int, timescale: int, start_num: int, period_start: float = 0.0
     ) -> tuple[int, int] | None:
         """Estimate a rolling window of $Number$ segments for dynamic MPDs without SegmentTimeline."""
         if self._root is None:
@@ -1278,7 +1278,7 @@ class DashParser:
                 ast_dt = ast_dt.replace(tzinfo=timezone.utc)
 
             now_dt = datetime.now(timezone.utc)
-            elapsed = max(0.0, (now_dt - ast_dt).total_seconds())
+            elapsed = max(0.0, (now_dt - ast_dt).total_seconds() - (period_start or 0.0))
             segment_seconds = float(seg_duration) / float(timescale or 1)
             if segment_seconds <= 0:
                 return None
