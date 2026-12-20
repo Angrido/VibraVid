@@ -9,6 +9,7 @@ import logging
 import pytest
 
 from VibraVid.core.velora import bridge
+from VibraVid.utils.log_redaction import redact_url
 
 
 @pytest.mark.parametrize(
@@ -25,7 +26,7 @@ from VibraVid.core.velora import bridge
     ],
 )
 def test_redact_url_for_log_hides_credentials_and_signed_components(url, expected):
-    assert bridge._redact_url_for_log(url) == expected
+    assert redact_url(url) == expected
 
 
 @pytest.mark.parametrize("event_type", ["completed", "retry", "error", "cancelled", "unknown"])

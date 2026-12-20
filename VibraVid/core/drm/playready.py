@@ -12,6 +12,7 @@ from VibraVid.core.drm.cdm.remote.remote_cdm_api import RemoteCdmApi, build_remo
 from VibraVid.core.drm.system import _DRMSystems, accumulate_content_key, cdm_load_line, normalize_kid
 from VibraVid.setup import binary_paths, read_device_prd
 from VibraVid.utils.http_client import create_client
+from VibraVid.utils.log_redaction import header_names, redact_url
 
 console = Console()
 logger = logging.getLogger(__name__)
@@ -213,7 +214,8 @@ def _get_playready_keys_local_cdm(
                 req_headers["Content-Type"] = "text/plain"
             else:
                 body = challenge_bytes
-                req_headers.setdefault("Content-Type", "text/xml; charset=utf-8")
+                if not any(k.lower() == "content-type" for k in req_headers):
+                    req_headers["Content-Type"] = "text/xml; charset=utf-8"
 
             if license_url is None:
                 console.print("\n[red]License URL is None.")
@@ -230,7 +232,7 @@ def _get_playready_keys_local_cdm(
 
             if response.status_code != 200:
                 logger.error(f"License error for {kid_info}: HTTP {response.status_code}")
-                console.print(f"[red]Status error for {pssh}: {response.status_code}\nResponse text: {response.text}\nLicense url: {license_url}\nHeaders: {req_headers}\n")
+                console.print(f"[red]Status error for {pssh}: {response.status_code}\nResponse text: {response.text}\nLicense url: {redact_url(license_url)}\nHeaders: {header_names(req_headers)}\n")
                 continue
 
             # Parse license response

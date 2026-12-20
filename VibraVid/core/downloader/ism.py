@@ -19,6 +19,7 @@ from VibraVid.core.velora.util.formatting import (
 )
 from VibraVid.utils import config_manager
 from VibraVid.utils.http_client import get_headers
+from VibraVid.utils.log_redaction import redact_url
 
 from .base import BaseDownloader, DownloadResult
 from .drm_keys import effective_manual_key, fetch_drm_keys, selected_video_height
@@ -96,7 +97,7 @@ class ISM_Downloader(BaseDownloader):
         self.chapters = chapters if chapters is not None else context_tracker.chapters
         self.poster_url = context_tracker.poster_url or poster_url or context_tracker.fallback_poster_url
         context_tracker.poster_url = self.poster_url
-        logger.info(f"Initialized ISM_Downloader with URL: {self.ism_url}, License URL: {self.license_url}, DRM Pref: {self.drm_preference}, Max Segments: {self.max_segments}, Max Time: {self.max_time}")
+        logger.info(f"Initialized ISM_Downloader with URL: {self.ism_url}, License URL: {redact_url(self.license_url) if self.license_url else None}, DRM Pref: {self.drm_preference}, Max Segments: {self.max_segments}, Max Time: {self.max_time}")
 
         self.drm_manager = DRMManager.for_site(context_tracker.site_name)
         super().__init__(output_path, "_ism_temp", sanitize_path=sanitize_path)
