@@ -122,7 +122,7 @@ class SettingsScreen(Screen):
 
     @staticmethod
     def _service_label(service: str, fields) -> str:
-        return f"[#86efac]✓[/] {service}" if service_is_set_up(fields) else f"[#71717a]·[/] {service}"
+        return f"[#86efac]✓[/] {service}" if service_is_set_up(fields) else f"[#93939c]·[/] {service}"
 
     def _refresh_service_labels(self) -> None:
         for service, label in self._service_labels.items():
@@ -133,7 +133,7 @@ class SettingsScreen(Screen):
         self._current_section = LOGIN
         fields = config_manager._login_data.get(service, {})
         state = t("service_ready") if service_is_set_up(fields) else t("service_empty")
-        self.query_one("#section-title", Static).update(f"{service}  [#71717a]·  {state}[/]")
+        self.query_one("#section-title", Static).update(f"{service}  [#93939c]·  {state}[/]")
 
         form = self.query_one("#settings-form", VerticalScroll)
         form.remove_children()

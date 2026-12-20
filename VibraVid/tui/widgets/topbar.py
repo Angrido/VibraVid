@@ -35,7 +35,7 @@ class TopBar(Widget):
         width: 100%;
         height: 1;
         text-align: center;
-        color: #71717a;
+        color: #93939c;
     }
     #topbar-activity {
         layer: above;
@@ -46,7 +46,7 @@ class TopBar(Widget):
     #topbar-context {
         height: 1;
         padding: 0 2;
-        color: #71717a;
+        color: #93939c;
     }
     """
 

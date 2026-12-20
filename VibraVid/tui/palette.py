@@ -6,7 +6,7 @@ BG_OVERLAY = "#242428"
 BG_SELECTION = "#2b2745"
 
 FG_DEFAULT = "#d4d4d8"
-FG_MUTED = "#71717a"
+FG_MUTED = "#93939c"
 
 PURPLE = "#a78bfa"
 PURPLE_SOFT = "#c4b5fd"

@@ -8,6 +8,11 @@ CATALOGS = {
     "it": {
         # Common / Navigation / Footer
         "providers": "Provider",
+        "episode_range_selected": "Range di episodi selezionato!",
+        "episode_selection_inverted": "Selezione episodi invertita!",
+        "range_anchor_set": "Ancora impostata a E{episode}. Spostati e premi 'v' o INVIO per selezionare il range.",
+        "range_anchor_cleared": "Modalità ancoraggio annullata.",
+        "no_valid_file_selected": "Nessun file valido selezionato",
         "provider": "Provider",
         "seasons": "Stagioni",
         "episodes": "Episodi",
@@ -292,6 +297,11 @@ CATALOGS = {
     "en": {
         # Common / Navigation / Footer
         "providers": "Providers",
+        "episode_range_selected": "Episode range selected!",
+        "episode_selection_inverted": "Episode selection inverted!",
+        "range_anchor_set": "Anchor set at E{episode}. Move and press 'v' or ENTER to select the range.",
+        "range_anchor_cleared": "Anchor mode cancelled.",
+        "no_valid_file_selected": "No valid file selected",
         "provider": "Provider",
         "seasons": "Seasons",
         "episodes": "Episodes",

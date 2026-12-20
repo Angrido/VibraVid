@@ -50,7 +50,7 @@ class CustomFooter(Widget):
         height: 1;
         width: 100%;
         content-align: center middle;
-        color: #71717a;
+        color: #93939c;
     }
     #custom-footer-bar {
         height: 1;

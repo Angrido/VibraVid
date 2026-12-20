@@ -9,6 +9,8 @@ from textual.events import Click, Key
 from textual.message import Message
 from textual.widgets import SelectionList
 
+from VibraVid.tui.i18n import t
+
 logger = logging.getLogger(__name__)
 
 
@@ -158,11 +160,11 @@ class RangeSelectionList(SelectionList):
                     else "?"
                 )
                 self.app.notify(
-                    f"Ancora impostata a E{ep_val}. Spostati e premi 'v' o INVIO per selezionare il range.",
+                    t("range_anchor_set", episode=ep_val),
                     severity="information",
                 )
             else:
-                self.app.notify("Range di episodi selezionato!", severity="information")
+                self.app.notify(t("episode_range_selected"), severity="information")
             event.prevent_default()
             event.stop()
         elif event.key == "r":
@@ -171,17 +173,17 @@ class RangeSelectionList(SelectionList):
             event.stop()
         elif event.key == "i":
             self.invert_selection()
-            self.app.notify("Selezione episodi invertita!", severity="information")
+            self.app.notify(t("episode_selection_inverted"), severity="information")
             event.prevent_default()
             event.stop()
         elif event.key == "escape" and self.anchor_index is not None:
             self.clear_anchor()
-            self.app.notify("Modalità ancoraggio annullata.", severity="information")
+            self.app.notify(t("range_anchor_cleared"), severity="information")
             event.prevent_default()
             event.stop()
         elif event.key in ("enter", "space") and self.anchor_index is not None:
             is_active, start_idx, end_idx = self.toggle_visual_anchor()
-            self.app.notify("Range di episodi selezionato!", severity="information")
+            self.app.notify(t("episode_range_selected"), severity="information")
             event.prevent_default()
             event.stop()
 
