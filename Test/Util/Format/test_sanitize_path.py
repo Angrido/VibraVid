@@ -77,3 +77,16 @@ def test_emoji_only_titles_get_distinct_stable_placeholders():
     assert os_manager.get_sanitize_file("\U0001F3AC\U0001F525") == first
     assert os_manager.get_sanitize_file("\U0001F3AC.mkv").endswith(".mkv")
     assert os_manager.get_sanitize_file("\U0001F3AC.mkv") != ".mkv"
+
+
+@pytest.mark.parametrize("title", ["..", ".", ". ."])
+def test_dot_only_title_never_names_a_parent_folder(title):
+    assert os_manager.get_sanitize_file(title).startswith("untitled-")
+
+
+def test_dot_dot_after_an_existing_folder_cannot_climb_out(root_path, tmp_path):
+    root_path(str(tmp_path / "Video"), "linux")
+
+    sanitized = os_manager.get_sanitize_path(f"{tmp_path}/../escaped")
+
+    assert "/../" not in sanitized

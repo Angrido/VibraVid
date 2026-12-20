@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -112,6 +113,9 @@ def _apply_name_region(base_locale: str, name: str) -> str:
     return base_locale
 
 
+_UNSAFE_FILENAME_CHARS = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+
+
 def normalize_sub_filename(lang_raw: str, track_info: dict = None) -> tuple[str, str]:
     """
     Return (base_lang, flag_suffix) for subtitle filename construction.
@@ -218,6 +222,7 @@ async def _process_external_track(
         else:
             _bl, _fs = normalize_sub_filename(lang_raw, track)
             stem = f"{_bl}{_fs}"
+        stem = _UNSAFE_FILENAME_CHARS.sub("-", stem)
         out_path = output_dir / f"{stem}.{fmt}"
         task_key = track.get("_task_key", f"ext_{track_type}_{stem}")
         new_label = build_ext_track_label(track, track_type, ext_override=fmt)

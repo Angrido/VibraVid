@@ -417,6 +417,9 @@ class BinaryPaths:
                         size=f"{_format_size(downloaded)}/{total_str}",
                     )
 
+            response.close()
+            if total and downloaded < total:
+                raise OSError(f"Download of {binary_name} stopped at {downloaded} of {total} bytes")
             if total:
                 progress.update(task_id, completed=total)
 

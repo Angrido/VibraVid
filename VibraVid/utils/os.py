@@ -53,7 +53,7 @@ class OsManager:
                 year_str = f" ({y})"
 
         raw_name, raw_ext = os.path.splitext(filename)
-        if not sanitize_filename(unidecode(raw_name)):
+        if not sanitize_filename(unidecode(raw_name)).strip(". "):
             # Emoji-only titles sanitise to '': a stable per-title placeholder keeps two of them in separate folders
             digest = hashlib.sha1(raw_name.encode("utf-8", "replace")).hexdigest()[:8]
             filename = f"untitled-{digest}{raw_ext}"
