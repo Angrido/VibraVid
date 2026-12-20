@@ -126,9 +126,10 @@
 	var esc = CN.esc, titleize = CN.titleize, duotone = CN.duotone, pct = CN.pct;
 	var posterCache = {};
 
-	var STATUS_LABELS = { starting: "Starting", downloading: "Downloading", "cancelling...": "Stopping…" };
 	function statusLabel(status) {
-		return STATUS_LABELS[String(status || "").toLowerCase()] || status || "Running";
+		var key = String(status || "").toLowerCase();
+		if (key.indexOf("cancelling") === 0) return "Stopping...";
+		return { starting: "Starting", downloading: "Downloading" }[key] || status || "Running";
 	}
 
 	function outcome(d) {

@@ -539,18 +539,12 @@ class ContextTracker:
     def __init__(self):
         self.local = threading.local()
 
-    def snapshot(self) -> dict:
-        return {key: value for key, value in vars(self.local).items() if key not in self._PER_THREAD_RESULTS}
-
-    def apply(self, snapshot: dict) -> None:
-        for key, value in snapshot.items():
-            setattr(self.local, key, value)
-
     def bind(self, target):
-        snapshot = self.snapshot()
+        snapshot = {key: value for key, value in vars(self.local).items() if key not in self._PER_THREAD_RESULTS}
 
         def _run_with_parent_context(*args, **kwargs):
-            self.apply(snapshot)
+            for key, value in snapshot.items():
+                setattr(self.local, key, value)
             return target(*args, **kwargs)
 
         return _run_with_parent_context

@@ -6,7 +6,9 @@ from urllib.parse import urlsplit
 _SECRET_HEADERS = frozenset({"authorization", "cookie", "proxy-authorization", "x-api-key"})
 
 
-def redact_url(url: str) -> str:
+def redact_url(url: str | None) -> str:
+    if not url:
+        return "none"
     try:
         parsed = urlsplit(url)
         if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:

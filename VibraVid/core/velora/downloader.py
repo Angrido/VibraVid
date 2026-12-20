@@ -292,11 +292,8 @@ class MediaDownloader(
                     signal.set_wakeup_fd(-1)
                 except Exception:
                     logger.debug("Ignored error in a best-effort step", exc_info=True)
-                _parent_http_version = context_tracker.http_version
-
                 def _run_externals() -> None:
                     asyncio.set_event_loop(ext_loop)
-                    context_tracker.http_version = _parent_http_version
                     try:
                         subs, auds = ext_loop.run_until_complete(
                             download_external_tracks_with_progress(
@@ -334,7 +331,7 @@ class MediaDownloader(
                 media_hard_timeout = float("inf") if is_live_session else 7200.0
 
                 if not context_tracker.no_concurrent:
-                    ext_thread = threading.Thread(target=_run_externals, daemon=True)
+                    ext_thread = threading.Thread(target=context_tracker.bind(_run_externals), daemon=True)
                     spawned_threads.append(ext_thread)
                     ext_thread.start()
 
@@ -382,7 +379,7 @@ class MediaDownloader(
                     bar_manager.finish_all_tasks()
 
                     if not self._stop_check():
-                        ext_thread = threading.Thread(target=_run_externals, daemon=True)
+                        ext_thread = threading.Thread(target=context_tracker.bind(_run_externals), daemon=True)
                         spawned_threads.append(ext_thread)
                         ext_thread.start()
                         join_interruptible([ext_thread], self._stop_event, hard_timeout=300.0)

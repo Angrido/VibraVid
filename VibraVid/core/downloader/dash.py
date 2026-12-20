@@ -230,7 +230,7 @@ class DASH_Downloader(BaseDownloader):
         self.license_headers = license_headers
         self.license_certificate = license_certificate
         self.license_data = license_data
-        logger.info(f"DASH Downloader initialized with MPD URL: {self.mpd_url}, License URL: {redact_url(self.license_url) if self.license_url else None}, DRM Preference: {drm_preference}, Key provided: {'yes' if key else 'no'}")
+        logger.info(f"DASH Downloader initialized with MPD URL: {redact_url(self.mpd_url)}, License URL: {redact_url(self.license_url)}, DRM Preference: {drm_preference}, Key provided: {'yes' if key else 'no'}")
 
         self.drm_preference = drm_preference
         self.key = effective_manual_key(key)

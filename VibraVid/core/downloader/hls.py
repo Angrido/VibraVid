@@ -130,7 +130,7 @@ class HLS_Downloader(BaseDownloader):
                 self.hls_enc_override["key_bytes"] = hls_key
             if hls_iv:
                 self.hls_enc_override["iv"] = hls_iv.hex()
-        logger.info(f"Initialized HLS_Downloader with URL: {self.m3u8_url}, License URL: {redact_url(self.license_url) if self.license_url else None}, DRM Pref: {self.drm_preference}, Max Segments: {self.max_segments}, Max Time: {self.max_time}")
+        logger.info(f"Initialized HLS_Downloader with URL: {redact_url(self.m3u8_url)}, License URL: {redact_url(self.license_url)}, DRM Pref: {self.drm_preference}, Max Segments: {self.max_segments}, Max Time: {self.max_time}")
 
         self.drm_manager = DRMManager.for_site(context_tracker.site_name)
         if context_tracker.audio_filter and self.required_audio_languages and output_path:

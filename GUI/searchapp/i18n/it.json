@@ -784,7 +784,5 @@
   "Remove {name} from watchlist": "Rimuovi {name} dalla watchlist",
   "Remove custom options for {provider}": "Rimuovi le opzioni personalizzate di {provider}",
   "Check languages: {title}": "Controlla le lingue: {title}",
-  "Unexpected answer from the server (HTTP {status}).": "Risposta inattesa dal server (HTTP {status}).",
-  "Starting": "Avvio",
-  "Stopping…": "Arresto…"
+  "Starting": "Avvio"
 }

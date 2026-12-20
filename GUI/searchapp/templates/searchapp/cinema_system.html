@@ -382,7 +382,7 @@
 				return r.json().catch(function () {
 					return { success: false, error: r.status === 401
 						? t("Your session has expired. Sign in again.")
-						: t("Unexpected answer from the server (HTTP {status}).").replace("{status}", r.status) };
+						: t("Unexpected reply from the server (HTTP {status}).").replace("{status}", r.status) };
 				});
 			});
 	}

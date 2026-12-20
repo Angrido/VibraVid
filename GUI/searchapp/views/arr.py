@@ -37,6 +37,17 @@ def _json_dict(value) -> dict:
     return value if isinstance(value, dict) else {}
 
 
+def _json_list(value) -> list:
+    return value if isinstance(value, list) else []
+
+
+def _reject_bad_token(request: HttpRequest, cfg: dict, section: str, source_tag: str) -> JsonResponse | None:
+    if security.webhook_token_valid(request, _json_dict(cfg.get(section)).get("webhook_secret", "")):
+        return None
+    logger.warning(f"[{source_tag} WEBHOOK] Missing or invalid webhook token")
+    return JsonResponse({"status": "error", "message": "Invalid webhook token"}, status=403)
+
+
 def _manual_mode_response(source_tag: str) -> JsonResponse:
     logger.info(f"[{source_tag} WEBHOOK] Automatic downloads are off, nothing will be downloaded")
     return JsonResponse({"status": "manual", "message": "Automatic downloads are off in VibraVid"}, status=200)
@@ -122,9 +133,9 @@ def seerr_webhook(request: HttpRequest) -> JsonResponse:
         logger.info("=" * 60)
 
         cfg = _load_arr_config()
-        if not security.webhook_token_valid(request, cfg.get("seerr", {}).get("webhook_secret", "")):
-            logger.warning("[SEERR WEBHOOK] Missing or invalid webhook token")
-            return JsonResponse({"status": "error", "message": "Invalid webhook token"}, status=403)
+        rejected = _reject_bad_token(request, cfg, "seerr", "SEERR")
+        if rejected:
+            return rejected
 
         logger.info(f"[SEERR WEBHOOK] ARR enabled: {cfg.get('enabled')}")
         logger.info(f"[SEERR WEBHOOK] Seerr webhook enabled: {cfg.get('enable_seerr_webhook')}")
@@ -263,9 +274,9 @@ def sonarr_webhook(request: HttpRequest) -> JsonResponse:
         logger.info("=" * 60)
 
         cfg = _load_arr_config()
-        if not security.webhook_token_valid(request, cfg.get("sonarr_webhook", {}).get("webhook_secret", "")):
-            logger.warning("[SONARR WEBHOOK] Missing or invalid webhook token")
-            return JsonResponse({"status": "error", "message": "Invalid webhook token"}, status=403)
+        rejected = _reject_bad_token(request, cfg, "sonarr_webhook", "SONARR")
+        if rejected:
+            return rejected
 
         logger.info(f"[SONARR WEBHOOK] ARR enabled: {cfg.get('enabled')}")
         logger.info(f"[SONARR WEBHOOK] Sonarr webhook enabled: {cfg.get('enable_sonarr_webhook')}")
@@ -322,7 +333,7 @@ def sonarr_webhook(request: HttpRequest) -> JsonResponse:
         # - SeriesAdd: Series was added to Sonarr (usually after Seerr approval) -> sync missing episodes
         # - EpisodeFileDelete: a file was removed (trigger documented in arr.md) -> sync missing episodes
         if event_type in ("DOWNLOAD", "GRAB", "SERIESADD", "EPISODEFILEDELETE"):
-            episodes = payload.get("episodes") if isinstance(payload.get("episodes"), list) else []
+            episodes = _json_list(payload.get("episodes"))
             logger.info(f"[SONARR WEBHOOK] Series: {series_data.get('title')} (id={series_data.get('id')})")
             logger.info(f"[SONARR WEBHOOK] Episodes count: {len(episodes)}")
             logger.info(f"[SONARR WEBHOOK] Triggering sync for event {event_type}")
@@ -395,9 +406,9 @@ def radarr_webhook(request: HttpRequest) -> JsonResponse:
         logger.info("=" * 60)
 
         cfg = _load_arr_config()
-        if not security.webhook_token_valid(request, cfg.get("radarr_webhook", {}).get("webhook_secret", "")):
-            logger.warning("[RADARR WEBHOOK] Missing or invalid webhook token")
-            return JsonResponse({"status": "error", "message": "Invalid webhook token"}, status=403)
+        rejected = _reject_bad_token(request, cfg, "radarr_webhook", "RADARR")
+        if rejected:
+            return rejected
 
         logger.info(f"[RADARR WEBHOOK] ARR enabled: {cfg.get('enabled')}")
         logger.info(f"[RADARR WEBHOOK] Radarr webhook enabled: {cfg.get('enable_radarr_webhook')}")
