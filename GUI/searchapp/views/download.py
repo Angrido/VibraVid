@@ -33,7 +33,7 @@ def series_metadata(request: HttpRequest) -> JsonResponse:
             item_payload = json.loads(item_payload_raw) if item_payload_raw else {}
 
         if not source_alias or not item_payload:
-            return JsonResponse({"error": "Parametri mancanti"}, status=400)
+            return JsonResponse({"error": "Missing parameters"}, status=400)
 
         # Get API instance
         api = get_api(source_alias)

@@ -45,13 +45,13 @@ def require_bot_secret(view):
             # The views are csrf_exempt: with no secret, refuse what another site could forge (start or cancel downloads).
             if security.could_be_forged_by_another_site(request):
                 log.warning("[bot] chiamata rifiutata su %s: richiesta da un altro sito o non JSON", request.path)
-                return JsonResponse({"error": "richiesta non consentita"}, status=403)
+                return JsonResponse({"error": "request not allowed"}, status=403)
             return view(request, *args, **kwargs)
 
         given = request.headers.get(BOT_TOKEN_HEADER, "")
         if not (given and hmac.compare_digest(given, expected)):
             log.warning("[bot] chiamata rifiutata su %s: token assente o errato", request.path)
-            return JsonResponse({"error": "token non valido"}, status=403)
+            return JsonResponse({"error": "invalid token"}, status=403)
         return view(request, *args, **kwargs)
 
     return _guard
@@ -75,7 +75,7 @@ def bot_search(request: HttpRequest) -> JsonResponse:
     query = str(body.get("query") or "").strip()
     site = str(body.get("site") or "__all__").strip()
     if not query:
-        return JsonResponse({"error": "query mancante"}, status=400)
+        return JsonResponse({"error": "missing query"}, status=400)
 
     try:
         sites = _resolve_global_sites(site)
@@ -90,7 +90,7 @@ def bot_search(request: HttpRequest) -> JsonResponse:
     except Exception:
         # The text can carry the provider's host name: it stays in the log, the chat gets a fixed message.
         log.exception("[bot] ricerca fallita per %r su '%s'", query, site)
-        return JsonResponse({"error": "ricerca non riuscita"}, status=500)
+        return JsonResponse({"error": "search failed"}, status=500)
 
     # Diagnostics for /log: how many results each site returned and who didn't respond.
     per_site = Counter(str(r.get("source_alias") or "?") for r in results)
@@ -125,7 +125,7 @@ def bot_seasons(request: HttpRequest) -> JsonResponse:
     site = str(body.get("site") or "").strip()
     payload = body.get("payload") or {}
     if not site or not payload or not isinstance(payload, dict):
-        return JsonResponse({"error": "parametri mancanti"}, status=400)
+        return JsonResponse({"error": "missing parameters"}, status=400)
     try:
         api = get_api(site)
         fields = {k: v for k, v in payload.items() if k in Entries.__dataclass_fields__}
@@ -135,7 +135,7 @@ def bot_seasons(request: HttpRequest) -> JsonResponse:
         )
     except Exception:  # noqa: BLE001 - Django resilience boundary
         log.exception("[bot] stagioni non disponibili")
-        return JsonResponse({"error": "stagioni non disponibili"}, status=500)
+        return JsonResponse({"error": "seasons unavailable"}, status=500)
 
 
 @csrf_exempt
@@ -151,9 +151,9 @@ def bot_download(request: HttpRequest) -> JsonResponse:
     season = str(body.get("season") or "").strip() or None
     episodes = str(body.get("episodes") or "").strip() or None
     if not site or not payload or not isinstance(payload, dict):
-        return JsonResponse({"error": "parametri mancanti"}, status=400)
+        return JsonResponse({"error": "missing parameters"}, status=400)
     if not is_site_available(site):
-        return JsonResponse({"error": "sito non disponibile"}, status=400)
+        return JsonResponse({"error": "site unavailable"}, status=400)
 
     item_type = str(payload.get("type") or "").lower()
     if item_type in ("song", "track", "music"):
@@ -169,7 +169,7 @@ def bot_download(request: HttpRequest) -> JsonResponse:
 
     if media_type == "Serie":
         if not season:
-            return JsonResponse({"error": "per le serie indica la stagione"}, status=400)
+            return JsonResponse({"error": "a series needs a season"}, status=400)
         episodes = episodes or "*"
 
     # Same title format as _run_download_in_thread, echoed back to the chat.
@@ -199,7 +199,7 @@ def bot_sites(request: HttpRequest) -> JsonResponse:
         groups = get_site_choices()  # [(group_label, [(value, label), ...]), ...]
     except Exception:
         log.exception("[bot] elenco siti fallito")
-        return JsonResponse({"error": "elenco siti non disponibile"}, status=500)
+        return JsonResponse({"error": "site list unavailable"}, status=500)
     out = [
         {"label": glabel, "options": [{"value": v, "label": lbl} for v, lbl in opts]}
         for glabel, opts in groups
@@ -226,7 +226,7 @@ def bot_cancel(request: HttpRequest) -> JsonResponse:
     download_id = str(body.get("download_id") or "").strip() or None
     series_name = str(body.get("series_name") or "").strip()
     if not download_id and not series_name:
-        return JsonResponse({"error": "download_id o series_name mancante"}, status=400)
+        return JsonResponse({"error": "missing download_id or series_name"}, status=400)
 
     target_site = ""
     target_series = _extract_series_base_title(series_name)
@@ -273,7 +273,7 @@ def bot_cancel(request: HttpRequest) -> JsonResponse:
                     scheduled_downloads.pop(d_id, None)
     except Exception:
         log.exception("[bot] annullo download fallito")
-        return JsonResponse({"error": "annullamento non riuscito"}, status=500)
+        return JsonResponse({"error": "cancel failed"}, status=500)
     return JsonResponse({"cancelled": True})
 
 

@@ -74,18 +74,19 @@ def upload_service_zip(request: HttpRequest) -> JsonResponse:
     """Handle ZIP file upload to install a new service plugin."""
     uploaded = request.FILES.get("service_zip")
     if not uploaded:
-        return JsonResponse({"success": False, "error": "Nessun file ZIP caricato."}, status=400)
+        return JsonResponse({"success": False, "error": "No ZIP file uploaded."}, status=400)
 
     if uploaded.size > MAX_SERVICE_ZIP_BYTES:
         return JsonResponse({"success": False, "error": "Archive too large."}, status=413)
 
     if not uploaded.name.lower().endswith(".zip"):
-        return JsonResponse({"success": False, "error": "Il file deve essere un archivio .zip"}, status=400)
+        return JsonResponse({"success": False, "error": "The file must be a .zip archive."}, status=400)
 
     services_dir = services_admin.services_dir()
 
     if not os.path.isdir(services_dir):
-        return JsonResponse({"success": False, "error": f"Directory dei servizi non trovata: {services_dir}"}, status=500)
+        logger.error("Services folder not found: %s", services_dir)
+        return JsonResponse({"success": False, "error": "The services folder was not found: details in the logs."}, status=500)
 
     import tempfile
     tmp_dir = tempfile.mkdtemp(prefix="vv_service_upload_")
@@ -104,7 +105,7 @@ def upload_service_zip(request: HttpRequest) -> JsonResponse:
             with zipfile.ZipFile(zip_path, "r") as zf:
                 zf.extractall(tmp_dir)
         except zipfile.BadZipFile:
-            return JsonResponse({"success": False, "error": "File ZIP non valido o corrotto."}, status=400)
+            return JsonResponse({"success": False, "error": "The ZIP file is invalid or damaged."}, status=400)
 
         # Find service directories (source: folders with __init__.py; compiled: folders of per-platform builds)
         extracted_items = [d for d in os.listdir(tmp_dir) if os.path.isdir(os.path.join(tmp_dir, d))]
@@ -124,7 +125,7 @@ def upload_service_zip(request: HttpRequest) -> JsonResponse:
         if not service_folders:
             return JsonResponse({
                 "success": False,
-                "error": "Nessun servizio valido trovato nello ZIP. Ogni servizio deve contenere __init__.py con 'indice' e '_useFor' (oppure le build compilate per piattaforma)."
+                "error": "No valid service found in the ZIP. Each service needs an __init__.py declaring 'indice' and '_useFor' (or the compiled per-platform builds)."
             }, status=400)
 
         import ast as _ast
@@ -147,7 +148,7 @@ def upload_service_zip(request: HttpRequest) -> JsonResponse:
             compiled = CompiledService(svc_name, svc_path)
             if compiled.is_candidate():
                 if compiled.find_entry() is None:
-                    errors.append(f"'{svc_name}': nessuna build compatibile con questo sistema (varianti: {', '.join(compiled.variants())})")
+                    errors.append(f"'{svc_name}': no build compatible with this system (variants: {', '.join(compiled.variants())})")
                     continue
 
                 dest_path = os.path.join(services_dir, svc_name)
@@ -178,7 +179,7 @@ def upload_service_zip(request: HttpRequest) -> JsonResponse:
                 if syntax_error:
                     break
             if syntax_error:
-                errors.append(f"'{svc_name}': errore di sintassi nel plugin -> {syntax_error}")
+                errors.append(f"'{svc_name}': syntax error in the plugin -> {syntax_error}")
                 continue
 
             # Validate __init__.py has required declarations
@@ -196,14 +197,14 @@ def upload_service_zip(request: HttpRequest) -> JsonResponse:
                         has_usefor = True
 
                 if not has_indice:
-                    errors.append(f"'{svc_name}': manca la dichiarazione 'indice' in __init__.py")
+                    errors.append(f"'{svc_name}': __init__.py does not declare 'indice'")
                     continue
                 if not has_usefor:
-                    errors.append(f"'{svc_name}': manca la dichiarazione '_useFor' in __init__.py")
+                    errors.append(f"'{svc_name}': __init__.py does not declare '_useFor'")
                     continue
 
             except Exception as e:
-                errors.append(f"'{svc_name}': errore nella lettura di __init__.py: {e}")
+                errors.append(f"'{svc_name}': could not read __init__.py: {e}")
                 continue
 
             # Check for conflicts
@@ -235,13 +236,13 @@ def upload_service_zip(request: HttpRequest) -> JsonResponse:
             "errors": errors,
             "available_sites_now": available_sites,
             "load_errors": load_errors_list,
-            "message": f"Installati {len(installed_services)} servizi: {', '.join(installed_services)}" if installed_services else "Nessun servizio installato."
+            "message": f"Installed {len(installed_services)} services: {', '.join(installed_services)}" if installed_services else "No service installed."
         }
         return JsonResponse(result, status=200 if installed_services else 400)
 
     except Exception:
         logger.exception("Service upload failed")
-        return JsonResponse({"success": False, "error": "Errore durante l'installazione: dettagli nei log."}, status=500)
+        return JsonResponse({"success": False, "error": "The installation failed: details in the logs."}, status=500)
 
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
@@ -255,7 +256,7 @@ def remove_service_view(request: HttpRequest) -> JsonResponse:
     except (ValueError, UnicodeDecodeError):
         data = None
     if not isinstance(data, dict):
-        return JsonResponse({"success": False, "error": "JSON non valido"}, status=400)
+        return JsonResponse({"success": False, "error": "Invalid JSON"}, status=400)
 
     try:
         removed = services_admin.remove_service(data.get("name"))
@@ -263,14 +264,14 @@ def remove_service_view(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"success": False, "error": exc.message}, status=exc.status)
     except OSError:
         logger.exception("Service removal failed")
-        return JsonResponse({"success": False, "error": "Impossibile rimuovere il servizio: dettagli nei log."}, status=500)
+        return JsonResponse({"success": False, "error": "Could not remove the service: details in the logs."}, status=500)
 
     errors = _reload_service_registries([removed])
     return JsonResponse({
         "success": True,
         "removed": removed,
         "errors": errors,
-        "message": f"Servizio rimosso: {removed}",
+        "message": f"Service removed: {removed}",
         **_sites_snapshot(),
     })
 
@@ -322,9 +323,9 @@ def save_settings(request: HttpRequest) -> JsonResponse:
         try:
             data = json.loads(request.body.decode('utf-8'))
         except (ValueError, UnicodeDecodeError):
-            return JsonResponse({"success": False, "error": "JSON non valido"}, status=400)
+            return JsonResponse({"success": False, "error": "Invalid JSON"}, status=400)
         if not isinstance(data, dict):
-            return JsonResponse({"success": False, "error": "Parametri mancanti"}, status=400)
+            return JsonResponse({"success": False, "error": "Missing parameters"}, status=400)
 
         file_type = data.get('file_type')  # 'config' or 'login'
         if file_type == 'config':
@@ -334,7 +335,7 @@ def save_settings(request: HttpRequest) -> JsonResponse:
         else:
             return JsonResponse({
                 "success": False,
-                "error": "Tipo di file non valido"
+                "error": "Invalid file type"
             }, status=400)
 
         # Either the whole raw file ("content"), or a structured edit merged into it ("patch" + optional "delete" key paths)
@@ -343,10 +344,10 @@ def save_settings(request: HttpRequest) -> JsonResponse:
         if patch is None and not content:
             return JsonResponse({
                 "success": False,
-                "error": "Parametri mancanti"
+                "error": "Missing parameters"
             }, status=400)
         if patch is not None and not isinstance(patch, dict):
-            return JsonResponse({"success": False, "error": "Parametri mancanti"}, status=400)
+            return JsonResponse({"success": False, "error": "Missing parameters"}, status=400)
 
         if patch is None:
             try:
@@ -356,7 +357,7 @@ def save_settings(request: HttpRequest) -> JsonResponse:
                 logger.warning("Rejected invalid %s.toml: %s", file_type, e)
                 return JsonResponse({
                     "success": False,
-                    "error": "TOML non valido: controlla la sintassi (il dettaglio è nel log)."
+                    "error": "Invalid TOML: check the syntax (details in the logs)."
                 }, status=400)
 
         if (file_type == 'config' and not service_upload_allowed()
@@ -411,7 +412,7 @@ def save_settings(request: HttpRequest) -> JsonResponse:
 
         return JsonResponse({
             "success": True,
-            "message": f"{file_type}.toml salvato con successo",
+            "message": f"{file_type}.toml saved",
             "content": content_saved,
             "parsed": tomllib.loads(content_saved),
         })
@@ -420,7 +421,7 @@ def save_settings(request: HttpRequest) -> JsonResponse:
         logger.exception("Saving settings failed")
         return JsonResponse({
             "success": False,
-            "error": "Errore nel salvataggio: dettaglio nel log."
+            "error": "Could not save: details in the logs."
         }, status=500)
 
 

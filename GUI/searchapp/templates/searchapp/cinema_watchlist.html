@@ -80,7 +80,7 @@
 						{% endif %}
 						<form action="{% url 'remove_from_watchlist' item.id %}" method="post" data-confirm-remove>
 							{% csrf_token %}
-							<button class="cn-cta is-danger is-sm" type="submit" aria-label="Remove from watchlist">
+							<button class="cn-cta is-danger is-sm" type="submit" aria-label="Remove {{ item.name }} from watchlist">
 								<svg class="cn-ico is-sm" aria-hidden="true"><use href="#i-x"/></svg>Remove
 							</button>
 						</form>

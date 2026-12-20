@@ -75,10 +75,10 @@ def test_bot_post_endpoints_need_the_secret_when_one_is_configured(client, monke
 @pytest.mark.parametrize(
     "url, message",
     [
-        ("/api/bot/search/", "query mancante"),
-        ("/api/bot/seasons/", "parametri mancanti"),
-        ("/api/bot/download/", "parametri mancanti"),
-        ("/api/bot/cancel/", "download_id o series_name mancante"),
+        ("/api/bot/search/", "missing query"),
+        ("/api/bot/seasons/", "missing parameters"),
+        ("/api/bot/download/", "missing parameters"),
+        ("/api/bot/cancel/", "missing download_id or series_name"),
     ],
 )
 def test_bot_post_endpoints_validate_their_input(client, monkeypatch, url, message):
@@ -268,7 +268,7 @@ def test_bot_download_rejects_an_unknown_site_before_queuing(client, monkeypatch
     response = _post(client, "/api/bot/download/", {"site": "nosuchsite", "payload": {"name": "X", "is_movie": True}})
 
     assert response.status_code == 400
-    assert response.json() == {"error": "sito non disponibile"}
+    assert response.json() == {"error": "site unavailable"}
     assert calls == []
 
 

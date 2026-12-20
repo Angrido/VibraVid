@@ -223,7 +223,7 @@
 		} else {
 			scopeRow.querySelector("button[data-scope]").click();
 		}
-		openSites(false);
+		openSites(!!defaultSite);
 	}
 	resetScope();
 	window.addEventListener("pageshow", function (e) {

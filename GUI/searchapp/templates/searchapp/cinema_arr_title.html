@@ -102,7 +102,7 @@
 								{% if item.year %}<span class="am-meta cn-num">{{ item.year }}</span>{% endif %}
 							</label>
 							<span class="am-state-slot" data-am-key="{{ item.queue_key }}" data-am-state="{{ item.queue }}">{% include "searchapp/_arr_missing_state.html" with state=item.queue reason=item.reason %}</span>{% include "searchapp/_arr_library_state.html" with state=item.state kind="movie" cls="am-state-tag lib-idle" %}
-							<button class="cn-opt am-lang-btn" type="button" data-am-check-movie="{{ item.id }}" aria-describedby="am-r-m{{ item.id }}">Check languages</button>
+							<button class="cn-opt am-lang-btn" type="button" data-am-check-movie="{{ item.id }}" aria-describedby="am-r-m{{ item.id }}" aria-label="Check languages: {{ item.title }}">Check languages</button>
 							<div class="am-result" id="am-r-m{{ item.id }}" role="status" aria-live="polite"></div>
 						</li>
 					</ul>
@@ -142,7 +142,7 @@
 										</label>
 										{% if episode.state != "complete" %}<span class="am-state-slot" data-am-key="{{ episode.queue_key }}" data-am-state="{{ episode.queue }}">{% include "searchapp/_arr_missing_state.html" with state=episode.queue reason=episode.reason %}</span>{% endif %}{% include "searchapp/_arr_library_state.html" with state=episode.state kind="episode" air_date=episode.air_date cls="am-state-tag lib-idle" %}
 										{% if episode.state == "missing" %}
-											<button class="cn-opt am-lang-btn" type="button" data-am-check-episode="{{ episode.id }}" aria-describedby="am-r-e{{ episode.id }}">Check languages</button>
+											<button class="cn-opt am-lang-btn" type="button" data-am-check-episode="{{ episode.id }}" aria-describedby="am-r-e{{ episode.id }}" aria-label="Check languages: S{{ season.number|stringformat:"02d" }}E{{ episode.number|stringformat:"02d" }}">Check languages</button>
 											<div class="am-result" id="am-r-e{{ episode.id }}" role="status" aria-live="polite"></div>
 										{% endif %}
 									</li>

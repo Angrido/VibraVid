@@ -862,8 +862,8 @@ button.cn-ln { width: 100%; border: 0; font: inherit; color: inherit; text-align
   font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums;
   background: rgba(12, 13, 17, .75); box-shadow: inset 0 0 0 1px var(--cn-edge-2);
 }
-.cn-ep.is-owned .cn-ep-art { opacity: .45; }
-.cn-ep.is-owned:hover .cn-ep-art, .cn-ep.is-owned input:checked + .cn-ep-art { opacity: 1; }
+.cn-ep.is-owned .cn-ep-art img { opacity: .45; }
+.cn-ep.is-owned:hover .cn-ep-art img, .cn-ep.is-owned input:checked + .cn-ep-art img { opacity: 1; }
 .cn-ep-tick {
   position: absolute; top: 8px; left: 8px; z-index: 4; width: 24px; height: 24px; border-radius: 50%;
   background: rgba(0, 0, 0, .55); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .5);
@@ -906,7 +906,8 @@ button.cn-ln { width: 100%; border: 0; font: inherit; color: inherit; text-align
   transition: box-shadow var(--cn-t-fast) ease, background-color var(--cn-t-fast) ease;
 }
 .cn-input:hover { box-shadow: inset 0 0 0 1px rgba(var(--cn-bone-a), .3); }
-.cn-input:focus { outline: 0; background: var(--cn-void); box-shadow: inset 0 0 0 1px var(--cn-hot), 0 0 0 4px rgba(var(--cn-hot-a), .16); }
+.cn-input:focus { outline: 0; background: var(--cn-void); box-shadow: inset 0 0 0 1px var(--cn-focus); }
+.cn-input:focus-visible { outline: 2px solid var(--cn-focus); outline-offset: 2px; }
 .cn-input::placeholder { color: var(--cn-faint); }
 .cn-input[aria-invalid="true"] { box-shadow: inset 0 0 0 1px var(--cn-bad); }
 @media (max-width: 767px) { .cn { font-size: 16px; } .cn-input, .cn-area, select.cn-mini, .cn-quality-select, .cn-audio-select { font-size: 16px; } }
@@ -915,7 +916,7 @@ button.cn-ln { width: 100%; border: 0; font: inherit; color: inherit; text-align
 .cn-pw .cn-input { padding-right: 52px; }
 .cn-pw button {
   position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
-  width: 40px; height: 40px; display: grid; place-items: center; cursor: pointer;
+  width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer;
   border: 0; border-radius: 6px; background: none; color: var(--cn-mute);
 }
 .cn-pw button:hover { color: var(--cn-white); background: rgba(var(--cn-bone-a), .06); }
@@ -925,10 +926,11 @@ button.cn-ln { width: 100%; border: 0; font: inherit; color: inherit; text-align
   font-family: var(--cn-mono); font-size: 13px; line-height: 1.65; color: var(--cn-white); tab-size: 4;
   background: var(--cn-deep); box-shadow: inset 0 0 0 1px var(--cn-edge);
 }
-.cn-area:focus { outline: 0; box-shadow: inset 0 0 0 1px var(--cn-hot), 0 0 0 4px rgba(var(--cn-hot-a), .14); }
+.cn-area:focus { outline: 0; box-shadow: inset 0 0 0 1px var(--cn-focus); }
+.cn-area:focus-visible { outline: 2px solid var(--cn-focus); outline-offset: 2px; }
 pre.cn-area { min-height: 240px; max-height: 60vh; margin: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; resize: none; }
 
-.cn-check { display: flex; align-items: center; gap: 12px; min-height: 36px; cursor: pointer; font-size: 14px; font-weight: 500; }
+.cn-check { display: flex; align-items: center; gap: 12px; min-height: var(--cn-hit); cursor: pointer; font-size: 14px; font-weight: 500; }
 .cn-check input[type="checkbox"] {
   position: relative; flex: 0 0 auto; width: 38px; height: 22px; margin: 0; cursor: pointer;
   appearance: none; -webkit-appearance: none; border-radius: 999px;

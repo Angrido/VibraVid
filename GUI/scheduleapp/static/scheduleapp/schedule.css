@@ -32,7 +32,7 @@
 }
 .cn-sch::backdrop { background: var(--cn-scrim); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 .cn-sch[open] { animation: cn-pop var(--cn-t) var(--cn-ease-out) both; }
-.cn-sch .cn-tag { color: var(--cn-faint); }
+.cn-sch .cn-tag { color: var(--cn-mute); }
 .cn-sch h2 { font-size: 20px; font-weight: 700; letter-spacing: -.02em; margin-top: 6px; overflow-wrap: anywhere; }
 .cn-sch-what { margin: 3px 0 0; font-size: 13px; color: var(--cn-mute); font-weight: 600; }
 
