@@ -31,11 +31,11 @@ def decrypt_aes128(data: bytes, key_data: bytes, iv_hex: str | None, seg_num: in
 
     iv_bytes = bytes.fromhex(iv_hex) if iv_hex else seg_num.to_bytes(16, "big")
     cipher = _AES.new(key_data, _AES.MODE_CBC, iv_bytes)
+    plaintext = cipher.decrypt(data)
     try:
-        return _unpad(cipher.decrypt(data), _AES.block_size)
-    except Exception:
-        # Return raw decrypted bytes if un-padding fails (e.g. no padding in stream)
-        return cipher.decrypt(data)
+        return _unpad(plaintext, _AES.block_size)
+    except ValueError:
+        return plaintext
 
 
 def decrypt_aes128_file(input_path: str | os.PathLike, output_path: str | os.PathLike, key_data: bytes, iv_hex: str | None, seg_num: int) -> None:
