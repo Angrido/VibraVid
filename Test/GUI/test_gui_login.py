@@ -278,3 +278,39 @@ def test_the_generated_secret_key_is_readable_only_by_its_owner(monkeypatch, tmp
     key_file = tmp_path / ".django_secret_key"
     assert key_file.read_text(encoding="utf-8") == key
     assert key_file.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize("ports", [("203.0.113.7:{}", "203.0.113.9:1"), ("[2001:db8::7]:{}", "[2001:db8::9]:1")])
+def test_the_lockout_ignores_the_port_a_proxy_adds_to_the_address(auth_on, monkeypatch, ports):
+    same, other = ports
+    monkeypatch.setenv("TRUST_X_FORWARDED_FOR", "true")
+    client = Client()
+    for number in range(security.LoginThrottle.MAX_FAILURES):
+        assert _fail_login(client, same.format(50000 + number)) == 401
+
+    assert _fail_login(client, same.format(60000)) == 429
+    assert _fail_login(client, other) == 401
+
+
+def test_an_invalid_forwarded_address_falls_back_to_the_connection(auth_on, monkeypatch):
+    monkeypatch.setenv("TRUST_X_FORWARDED_FOR", "true")
+    client = Client()
+    for number in range(security.LoginThrottle.MAX_FAILURES):
+        assert _fail_login(client, f"garbage{number}") == 401
+
+    assert _fail_login(client, "garbage") == 429
+
+
+def test_the_secret_key_is_kept_on_a_disk_that_refuses_permissions(monkeypatch, tmp_path):
+    from pathlib import Path
+
+    from webgui import settings
+
+    def refuse(self, mode):
+        raise PermissionError("not supported")
+
+    monkeypatch.delenv("DJANGO_SECRET_KEY", raising=False)
+    monkeypatch.setattr(settings, "_DB_DIR", tmp_path)
+    monkeypatch.setattr(Path, "chmod", refuse)
+
+    assert settings._get_secret_key() == settings._get_secret_key()

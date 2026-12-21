@@ -28,6 +28,7 @@ from VibraVid.cli.command.queue import (
     _load_queue,
     _queue_dir,
     _QueueLock,
+    _record_child,
     _save_queue,
     clear,
     clear_completed,
@@ -347,6 +348,7 @@ class QueueScreen(Screen):
                             env={**os.environ, "PYTHONIOENCODING": "utf-8"},
                             start_new_session=sys.platform != "win32",  # its own process group, see _kill_child
                         )
+                        _record_child(path, item["id"], self._proc.pid)
                         if self._stop.is_set():  # left the screen between spawn and now
                             self._kill_child()
                         rc = self._proc.wait()

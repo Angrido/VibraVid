@@ -120,6 +120,8 @@ def test_the_child_gets_its_own_process_group(monkeypatch, tmp_path):
     seen = {}
 
     class _Proc:
+        pid = 4242
+
         def __init__(self, cmd, **kwargs):
             seen.update(kwargs)
 

@@ -37,8 +37,14 @@ def gui_auth_enabled() -> bool:
 def client_address(request) -> str:
     if _env("TRUST_X_FORWARDED_FOR").lower() in {"1", "true", "yes", "on"}:
         forwarded = request.headers.get("X-Forwarded-For", "").rsplit(",", 1)[-1].strip()
-        if forwarded:
-            return forwarded
+        if forwarded.startswith("["):
+            forwarded = forwarded[1:].partition("]")[0]
+        elif forwarded.count(":") == 1:
+            forwarded = forwarded.partition(":")[0]
+        try:
+            return str(ipaddress.ip_address(forwarded))
+        except ValueError:
+            logger.debug("X-Forwarded-For without a valid address")
     return request.META.get("REMOTE_ADDR", "")
 
 

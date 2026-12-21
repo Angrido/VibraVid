@@ -73,7 +73,10 @@ def _release_abandoned_items(items: list) -> None:
         if item.get("status") != "running":
             continue
         runner_pid = item.get("runner_pid")
-        if runner_pid and runner_pid != os.getpid() and not _pid_alive(runner_pid):
+        if not runner_pid or runner_pid == os.getpid() or _pid_alive(runner_pid):
+            continue
+        child_pid = item.get("child_pid")
+        if not child_pid or not _pid_alive(child_pid):
             item["status"] = "interrupted"
 
 
@@ -105,11 +108,30 @@ def _save_queue(path: str, data: dict) -> None:
     os.replace(tmp_path, path)
 
 
+def _windows_pid_alive(pid: int) -> bool:
+    import ctypes
+    from ctypes import wintypes
+
+    synchronize, error_invalid_parameter, wait_timeout = 0x00100000, 87, 0x102
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel32.WaitForSingleObject.restype = wintypes.DWORD
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    handle = kernel32.OpenProcess(synchronize, False, pid)
+    if not handle:
+        return ctypes.get_last_error() != error_invalid_parameter
+    try:
+        return kernel32.WaitForSingleObject(handle, 0) == wait_timeout
+    finally:
+        kernel32.CloseHandle(handle)
+
+
 def _pid_alive(pid: int) -> bool:
     try:
         if sys.platform == "win32":
-            result = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True, timeout=5)
-            return str(pid) in result.stdout
+            return _windows_pid_alive(pid)
         os.kill(pid, 0)
         return True
     except ProcessLookupError:
@@ -526,6 +548,7 @@ def _claim_next_in(path: str, id_set: set | None) -> dict | None:
 
             it["status"] = "running"
             it["runner_pid"] = os.getpid()
+            it["child_pid"] = None
             it["started_at"] = _now_iso()
             it["attempts"] = it.get("attempts", 0) + 1
             _save_queue(path, data)
@@ -540,6 +563,21 @@ def _claim_next_any(paths: list, id_set: set | None) -> tuple:
         if item is not None:
             return item, path
     return None, None
+
+
+def _record_child(path: str, item_id: str, child_pid: int) -> None:
+    lock = _QueueLock(path)
+    if not lock.acquire():
+        logger.warning(f"[queue] could not record the process of item {item_id}: queue is busy")
+        return
+    try:
+        data = _load_queue(path)
+        for item in data["items"]:
+            if item["id"] == item_id:
+                item["child_pid"] = child_pid
+        _save_queue(path, data)
+    finally:
+        lock.release()
 
 
 def _finish_item(path: str, item_id: str, status: str, rc: int | None) -> None:
@@ -579,6 +617,7 @@ def run_queue(tag: str | None = None, ids: list | None = None) -> None:
         cmd = _child_command(item["argv"])
         proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL)
         try:
+            _record_child(path, item["id"], proc.pid)
             rc = proc.wait()
         except KeyboardInterrupt:
             # Ctrl+C reaches the child too (shared console) — let it finish its own

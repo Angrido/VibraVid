@@ -69,7 +69,8 @@ async def test_download_starts_one_run_per_partial_season(monkeypatch):
     calls = []
 
     def start(site, item, season=None, episodes=None):
-        calls.append((season, episodes))
+        calls.append((site, season, episodes))
+        screen._current_site = "other"
         if season == "1":
             raise RuntimeError("first season failed")
         return True
@@ -87,4 +88,4 @@ async def test_download_starts_one_run_per_partial_season(monkeypatch):
         await app.workers.wait_for_complete()
         await pilot.pause()
 
-    assert calls == [("1", "1"), ("2", "3-4")]
+    assert calls == [("s", "1", "1"), ("s", "2", "3-4")]

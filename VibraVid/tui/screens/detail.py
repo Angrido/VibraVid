@@ -465,11 +465,12 @@ class TitleDetailScreen(Screen):
     def _start_download_worker(self, runs: list[tuple[str | None, str | None]]) -> None:
         from VibraVid.core.ui.tracker import context_tracker
         context_tracker.is_gui = True
+        site, item = self._site, self._item
         started = False
         try:
             for season, episodes in runs:
                 try:
-                    started = bridge.start_download(self._site, self._item, season=season, episodes=episodes) or started
+                    started = bridge.start_download(site, item, season=season, episodes=episodes) or started
                 except Exception as e:
                     logger.exception("download failed")
                     self.app.call_from_thread(self.app.notify, t("download_error", error=str(e)), severity="error")

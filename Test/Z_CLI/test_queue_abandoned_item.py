@@ -42,6 +42,14 @@ def test_an_item_whose_runner_died_can_be_cleared(running_item, monkeypatch):
     assert not os.path.exists(running_item)
 
 
+def test_an_item_whose_download_outlived_the_runner_is_not_started_twice(running_item, monkeypatch):
+    queue._record_child(running_item, json.loads(open(running_item, encoding="utf-8").read())["items"][0]["id"], 777777)
+    monkeypatch.setattr(queue, "_pid_alive", lambda pid: pid == 777777)
+    _owned_by(running_item, 999999)
+
+    assert queue._claim_next_any([running_item], None) == (None, None)
+
+
 def test_an_item_of_a_live_runner_stays_running(running_item, monkeypatch):
     monkeypatch.setattr(queue, "_pid_alive", lambda pid: True)
     _owned_by(running_item, 999999)
