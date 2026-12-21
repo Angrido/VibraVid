@@ -108,7 +108,7 @@
 			cancel.textContent = tr("Cancel");
 			var ok = document.createElement("button");
 			ok.type = "button";
-			ok.className = "cn-cta is-danger";
+			ok.className = "cn-cta" + (options.primary ? "" : " is-danger");
 			ok.textContent = tr(options.confirm);
 			actions.append(cancel, ok);
 			dialog.appendChild(actions);

@@ -78,6 +78,12 @@ class FakeProvider:
     def search(self, query):
         return list(SEARCH_RESULTS)
 
+    def group_search_results(self, items):
+        return items
+
+    def library_lookup(self, media_item):
+        return media_item.name, (lambda owned: owned)
+
     def get_series_metadata(self, media_item):
         return list(SEASONS)
 

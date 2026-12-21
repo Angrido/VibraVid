@@ -100,7 +100,7 @@
 			<table class="cn-table">
 				<thead>
 					<tr>
-						<th>Title</th><th>Status</th><th>Source</th><th>Queue</th><th>Dates</th><th></th>
+						<th>Title</th><th>Status</th><th>Source</th><th>Queue</th><th>Dates</th><th><span class="cn-sr">Actions</span></th>
 					</tr>
 				</thead>
 				<tbody>
@@ -142,9 +142,9 @@
 								</td>
 
 								<td class="cn-mono is-nowrap">
-									<span class="cn-s">queued {{ entry.enqueued_at|date:"m/d/y H:i" }}</span>
-									<span class="cn-s">started {% if entry.started_at %}{{ entry.started_at|date:"m/d/y H:i" }}{% else %}—{% endif %}</span>
-									<span class="cn-s">closed {% if entry.completed_at %}{{ entry.completed_at|date:"m/d/y H:i" }}{% else %}—{% endif %}</span>
+									<span class="cn-s">queued {{ entry.enqueued_at|date:"Y-m-d H:i" }}</span>
+									<span class="cn-s">started {% if entry.started_at %}{{ entry.started_at|date:"Y-m-d H:i" }}{% else %}—{% endif %}</span>
+									<span class="cn-s">closed {% if entry.completed_at %}{{ entry.completed_at|date:"Y-m-d H:i" }}{% else %}—{% endif %}</span>
 								</td>
 
 								<td>
@@ -170,7 +170,7 @@
 			</table>
 		</div>
 	{% else %}
-		<p class="cn-empty is-flush">
+		<p class="cn-empty">
 			Nothing queued. When Sonarr or Radarr request something, it shows up here.
 		</p>
 	{% endif %}
@@ -281,15 +281,6 @@
 	}
 
 	function deleteRequest(del) {
-		var title = del.dataset.title || "this request";
-		if (!window.confirm(
-			"Delete the ARR request for \"" + title + "\"?\n\n" +
-			"This removes the ARR queue/request entries only. " +
-			"Any downloaded file will be left untouched."
-		)) {
-			return;
-		}
-
 		del.disabled = true;
 		say("Deleting…");
 
@@ -325,7 +316,12 @@
 		var retry = event.target.closest(".cn-arr-retry");
 		if (retry) return retryRequest(retry);
 		var del = event.target.closest(".cn-arr-delete");
-		if (del) deleteRequest(del);
+		if (del) {
+			CN.confirm({
+				title: "Delete the ARR request?", confirm: "Delete", detail: del.dataset.title,
+				text: "This removes the ARR queue/request entries only. Any downloaded file will be left untouched."
+			}).then(function (ok) { if (ok) deleteRequest(del); });
+		}
 	});
 })();
 </script>

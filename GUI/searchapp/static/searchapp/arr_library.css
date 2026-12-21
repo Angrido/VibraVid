@@ -101,6 +101,9 @@
   .lib-sbar { display: none; }
   .lib-season .am-chev { margin-left: auto; }
 }
+@media (max-width: 640px) {
+  .am-pick > :is(.lib-date, .am-meta) { flex-basis: calc(100% - 54px); margin-left: 54px; }
+}
 @media (max-width: 420px) {
   .lib-hero-in { grid-template-columns: minmax(0, 1fr); }
   .lib-hero-poster { display: none; }

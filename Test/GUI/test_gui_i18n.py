@@ -88,3 +88,14 @@ def test_provider_content_is_never_translated_by_markup():
     script = (ROOT / "GUI" / "searchapp" / "static" / "searchapp" / "i18n.js").read_text(encoding="utf-8")
     for selector in ("data-no-tr", ".cn-ptitle", ".cn-cap", ".cn-t"):
         assert selector in script
+
+
+def test_every_note_written_in_the_templates_is_translated():
+    catalog = i18n.load_catalog("it")
+    sources = [
+        note
+        for template in (ROOT / "GUI" / "searchapp" / "templates").rglob("*.html")
+        for note in re.findall(r'class="(?:cn-note|cn-empty)[^"]*"[^<>]*>([A-Z][a-z][^<>{}]+)</', template.read_text(encoding="utf-8"))
+    ]
+    assert len(sources) > 10
+    assert [note for note in (" ".join(source.split()) for source in sources) if note not in catalog] == []

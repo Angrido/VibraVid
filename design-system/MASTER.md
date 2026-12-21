@@ -76,7 +76,7 @@ Numbers that change use `tabular-nums`.
 | `cn-box`, `cn-slab` + `cn-big`, `cn-lines` + `cn-ln`, `cn-table` | cards, stat strip, rows, table |
 | `cn-switch` | tabs (`aria-selected`) |
 | `cn-msg`, `cn-warnbox`, `cn-empty` | inline messages and empty states |
-| `cn-tile` + `cn-poster`, `cn-ep`, `cn-stab` | poster card, episode card, season tab |
+| `cn-tile` + `cn-poster`, `cn-ep`, `cn-stab` | poster card, episode card, season (checkbox beside its button) |
 | `cn-hero` | title header with backdrop |
 | `cn-tray` | sticky action bar for a selection |
 | `cn-ico` | icon from the sprite in `cinema_base.html` (`<use href="#i-name">`) |
