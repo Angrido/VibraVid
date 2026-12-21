@@ -905,7 +905,7 @@ class SearchScreen(Screen):
             )
             self._populate_results_list()
         except (Exception, SystemExit) as e:
-            self.app.notify(t("queue_error", error=queue_error(e)), severity="error")
+            self.app.notify(queue_error(e), severity="error")
 
     @on(Button.Pressed, "#preview-copy-btn")
     def _on_preview_copy(self) -> None:
@@ -1003,7 +1003,7 @@ class SearchScreen(Screen):
         try:
             enqueued_count = len(enqueue_many(argv_list)) if argv_list else 0
         except (Exception, SystemExit) as e:
-            self.app.notify(t("queue_error", error=queue_error(e)), severity="error")
+            self.app.notify(queue_error(e), severity="error")
             return
 
         self._selected_keys.clear()

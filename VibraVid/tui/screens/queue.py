@@ -395,7 +395,7 @@ class QueueScreen(Screen):
             remove(item_id)
             self.app.notify(t("queue_item_removed", id=item_id), severity="information")
         except (Exception, SystemExit) as e:
-            self.app.notify(t("queue_error", error=queue_error(e)), severity="error")
+            self.app.notify(queue_error(e), severity="error")
         self._refresh_queue()
 
     @on(Button.Pressed, "#retry-btn")
@@ -420,7 +420,7 @@ class QueueScreen(Screen):
                 _save_queue(path, data)
             self.app.notify(t("queue_item_reset", id=item_id), severity="information")
         except (Exception, SystemExit) as e:
-            self.app.notify(t("queue_error", error=queue_error(e)), severity="error")
+            self.app.notify(queue_error(e), severity="error")
         self._refresh_queue()
 
     @on(Button.Pressed, "#clear-queue-btn")
@@ -429,7 +429,7 @@ class QueueScreen(Screen):
             clear()
             self.app.notify(t("queues_cleared"), severity="information")
         except (Exception, SystemExit) as e:
-            self.app.notify(t("queue_error", error=queue_error(e)), severity="error")
+            self.app.notify(queue_error(e), severity="error")
         self._refresh_queue()
 
     @on(Button.Pressed, "#queue-btn-clear")
@@ -438,7 +438,7 @@ class QueueScreen(Screen):
             removed = clear_completed()
             self.app.notify(t("queue_completed_removed", count=removed), severity="information")
         except (Exception, SystemExit) as e:
-            self.app.notify(t("queue_error", error=queue_error(e)), severity="error")
+            self.app.notify(queue_error(e), severity="error")
         self._refresh_queue()
 
     @on(Button.Pressed, "#add-command-btn")
@@ -458,6 +458,6 @@ class QueueScreen(Screen):
             item = enqueue_argv(argv)
             self.app.notify(t("job_enqueued", id=item["id"]), severity="information")
         except (Exception, SystemExit) as e:
-            self.app.notify(t("queue_error", error=queue_error(e)), severity="error")
+            self.app.notify(queue_error(e), severity="error")
 
         self._refresh_queue()

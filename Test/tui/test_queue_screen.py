@@ -132,6 +132,7 @@ def test_the_child_gets_its_own_process_group(monkeypatch, tmp_path):
     claims = iter([({"id": "q1", "argv": ["--help"]}, "queue.json"), (None, None)])
     monkeypatch.setattr(queue_screen, "_claim_next_any", lambda paths, ids: next(claims))
     monkeypatch.setattr(queue_screen, "_finish_item", lambda *args: None)
+    monkeypatch.setattr(queue_screen, "_record_child", lambda *args: None)
     monkeypatch.setattr(queue_screen, "_all_queue_paths", lambda: [])
     monkeypatch.setattr(QueueScreen, "_log_path", staticmethod(lambda item_id, create=False: str(tmp_path / "q.log")))
     monkeypatch.setattr(QueueScreen, "_ui", lambda self, fn, *a, **k: None)

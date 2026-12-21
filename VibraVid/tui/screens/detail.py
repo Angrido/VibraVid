@@ -514,4 +514,4 @@ class TitleDetailScreen(Screen):
             self.app.notify(t("added_item_to_queue_msg", id=", ".join(item["id"] for item in items), title=search_term[:25]), severity="information")
         except (Exception, SystemExit) as e:
             logger.exception("Failed to enqueue item")
-            self.app.notify(t("queue_error", error=queue_error(e)), severity="error")
+            self.app.notify(queue_error(e), severity="error")

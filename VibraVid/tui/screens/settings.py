@@ -308,11 +308,10 @@ class SettingsScreen(Screen):
                         elif orig_type in (list, dict):
                             try:
                                 val = json.loads(raw_val)
-                            except Exception:
-                                if orig_type is list:
-                                    val = [x.strip() for x in raw_val.split(",") if x.strip()]
-                                else:
+                            except ValueError:
+                                if orig_type is not list:
                                     raise ValueError(t("invalid_json_field", field=key)) from None
+                                val = [x.strip() for x in raw_val.split(",") if x.strip()]
                         else:
                             val = _cdm_json(key, raw_val)
 

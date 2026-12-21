@@ -584,14 +584,16 @@ class ConfigManager:
             raise FileNotFoundError(message) from e
 
     @staticmethod
-    def _write_toml(path: str, text: str) -> None:
+    def _write_toml(path: str, text: str, mode: int | None = None) -> None:
         """Replace *path* atomically, so a failure while writing never leaves a truncated config behind."""
         directory = os.path.dirname(os.path.abspath(path))
         fd, tmp_path = tempfile.mkstemp(prefix=os.path.basename(path) + ".", suffix=".tmp", dir=directory)
         try:
             with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
                 f.write(text)
-            if os.path.exists(path):
+            if mode is not None:
+                os.chmod(tmp_path, mode)
+            elif os.path.exists(path):
                 shutil.copymode(path, tmp_path)
             os.replace(tmp_path, path)
         except BaseException:

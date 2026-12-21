@@ -75,7 +75,7 @@
 		});
 	}
 
-	// Confirmation sheet for destructive actions: resolves true only on the danger button.
+	// Confirmation sheet: resolves true only on the confirm button.
 	// Focus starts on Cancel (the safe choice) and returns to the opener when it closes.
 	function confirmAction(options) {
 		return new Promise(function (resolve) {

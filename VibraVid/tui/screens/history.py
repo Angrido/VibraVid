@@ -296,4 +296,4 @@ class HistoryScreen(Screen):
             item = enqueue_argv(argv)
             self.app.notify(t("added_to_queue_msg", title=title[:25], job_id=item["id"]), severity="information")
         except (Exception, SystemExit) as e:
-            self.app.notify(t("queue_error", error=queue_error(e)), severity="error")
+            self.app.notify(queue_error(e), severity="error")

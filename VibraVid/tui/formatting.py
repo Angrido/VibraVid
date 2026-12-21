@@ -11,7 +11,7 @@ def literal(value: Any) -> str:
 
 
 def queue_error(exc: BaseException) -> str:
-    return t("queue_busy") if isinstance(exc, SystemExit) else str(exc)
+    return t("queue_error", error=t("queue_busy") if isinstance(exc, SystemExit) else exc)
 
 
 def format_time(ts: Any) -> str:
