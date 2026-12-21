@@ -53,7 +53,7 @@ class HlsDecryptMixin:
                             logger.warning(f"HLS AES-128 key length is {len(key_data)} bytes for {key_url}")
 
                         ctx.key_cache[key_url] = key_data
-                        logger.info(f"HLS AES-128 key fetched {enc.get('iv')}:{key_data.hex()}")
+                        logger.info(f"HLS AES-128 key fetched iv={enc.get('iv')} {describe_key_for_log(key_data)}")
 
         logger.debug(f"AES-128 LIVE decrypt path={fp} with key={describe_key_for_log(key_data)}")
         tmp_path = fp.with_suffix(fp.suffix + ".dec")

@@ -326,6 +326,7 @@ class _NamedPipe:
                         return False
                     try:
                         fd = os.open(self.path, os.O_WRONLY | os.O_NONBLOCK)
+                        os.set_blocking(fd, True)
                         import io
                         self._fh = io.FileIO(fd, mode="wb", closefd=True)
                         return True
@@ -343,7 +344,9 @@ class _NamedPipe:
             _win_write(self._h, data)  # type: ignore[name-defined]
         else:
             assert self._fh is not None
-            self._fh.write(data)
+            view = memoryview(data)
+            while view:
+                view = view[self._fh.write(view):]
 
     def close(self, graceful: bool = True) -> None:
         with self._close_lock:
@@ -467,7 +470,7 @@ class NamedPipeMuxer:
                 break
             try:
                 pipe.write(item)
-            except OSError as exc:
+            except (OSError, ValueError) as exc:
                 self._mark_failed(f"pipe {i}: write error: {exc}")
                 _drain_queue(q)
                 break

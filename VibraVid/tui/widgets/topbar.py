@@ -8,6 +8,7 @@ from textual.widget import Widget
 from textual.widgets import Static
 
 from VibraVid.core.ui.tracker import download_tracker
+from VibraVid.tui.formatting import literal
 from VibraVid.tui.i18n import t
 from VibraVid.tui.palette import ACCENT, FG_MUTED, SUCCESS
 from VibraVid.utils.console.message import format_status
@@ -84,8 +85,8 @@ class TopBar(Widget):
     def _context_text(self) -> str:
         if not self._title:
             return ""
-        head = f"[bold #ffffff]{self._title}[/]"
-        return f"{head}  [{FG_MUTED}]·  {self._subtitle}[/]" if self._subtitle else head
+        head = f"[bold #ffffff]{literal(self._title)}[/]"
+        return f"{head}  [{FG_MUTED}]·  {literal(self._subtitle)}[/]" if self._subtitle else head
 
     def _refresh_activity(self) -> None:
         try:

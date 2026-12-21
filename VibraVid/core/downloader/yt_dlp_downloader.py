@@ -23,6 +23,11 @@ console = Console()
 _ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*[a-zA-Z]")
 _COOKIES_FROM_BROWSER_ENV = "VIBRAVID_YTDLP_COOKIES_FROM_BROWSER"
 _COOKIES_FILE_ENV = "VIBRAVID_YTDLP_COOKIEFILE"
+_SECRET_FLAGS = frozenset({"--add-header", "--proxy", "--extractor-args", "--password"})
+
+
+def _loggable_command(cmd: list[str]) -> str:
+    return " ".join("[redacted]" if flag in _SECRET_FLAGS else part for flag, part in zip(["", *cmd], cmd, strict=False))
 
 
 def _cookie_args(cookies_from_browser: str | None = None, cookies_file: str | None = None) -> list[str]:
@@ -219,7 +224,7 @@ class YTDLPDownloader:
                 cmd.extend([f"--{k.replace('_', '-')}", str(v)])
 
         cmd.append(self.url)
-        logger.info(f"Running yt-dlp: {' '.join(cmd)}")
+        logger.info(f"Running yt-dlp: {_loggable_command(cmd)}")
 
         if self.download_id and not (self.list_formats or self.interactive_format):
             output_path = str(self.output_dir / self.filename) if self.filename else str(self.output_dir)
@@ -240,6 +245,8 @@ class YTDLPDownloader:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 env=env,
             )
             if self.download_id and self._tracking_started:

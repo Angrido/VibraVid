@@ -171,3 +171,17 @@ def test_request_errors_give_up_after_the_retry_budget(monkeypatch, downloader):
         downloader._stream_to_disk(client, {}, _FakeBarManager())
 
     assert len(client.requests) == 2
+
+
+def test_a_restart_from_zero_abandons_the_live_mux(monkeypatch, downloader):
+    monkeypatch.setattr(mp4, "RETRY_COUNT", 2)
+    events = []
+    downloader._on_clear_chunk = events.append
+    downloader._on_clear_abandon = lambda: events.append("abandoned")
+
+    first = _FakeResponse(200, {"content-length": "8"}, [b"AAAA"], raise_after_index=0)
+    second = _FakeResponse(200, {"content-length": "8"}, [b"AAAA", b"BBBB"])
+
+    downloader._stream_to_disk(_FakeClient([first, second]), {}, _FakeBarManager())
+
+    assert events[:2] == [b"AAAA", "abandoned"]

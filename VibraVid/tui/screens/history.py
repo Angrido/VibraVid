@@ -6,6 +6,7 @@
 import logging
 from typing import Any
 
+from rich.text import Text
 from textual import on
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical
@@ -16,7 +17,7 @@ from textual.widgets import Button, DataTable, Static
 from VibraVid.cli.command.equivalent_command import EquivalentCommandBuilder
 from VibraVid.cli.command.queue import enqueue_argv
 from VibraVid.core.ui.tracker import download_tracker
-from VibraVid.tui.formatting import format_time
+from VibraVid.tui.formatting import format_time, literal, queue_error
 from VibraVid.tui.i18n import t
 from VibraVid.tui.screens.downloads import cursor_row_key, restore_cursor
 from VibraVid.tui.widgets.custom_footer import CustomFooter
@@ -118,11 +119,11 @@ class HistoryScreen(Screen):
 
             table.add_row(
                 item_id,
-                title,
+                Text(title),
                 site,
                 media_type,
                 status_fmt,
-                path_short,
+                Text(path_short),
                 end_time,
                 key=row_key,
             )
@@ -135,10 +136,10 @@ class HistoryScreen(Screen):
             counts[st] = counts.get(st, 0) + 1
 
         summary = (
-            f"Total: {len(items)} items  ·  "
-            f"[green]Completed: {counts.get('completed', 0)}[/green]  ·  "
-            f"[red]Failed: {counts.get('failed', 0)}[/red]  ·  "
-            f"[yellow]Cancelled: {counts.get('cancelled', 0)}[/yellow]"
+            f"{t('total_items', count=len(items))}  ·  "
+            f"[green]{t('state_completed')}: {counts.get('completed', 0)}[/green]  ·  "
+            f"[red]{t('state_failed')}: {counts.get('failed', 0)}[/red]  ·  "
+            f"[yellow]{t('state_cancelled')}: {counts.get('cancelled', 0)}[/yellow]"
         )
         self.query_one("#history-status-text", Static).update(summary)
 
@@ -155,24 +156,24 @@ class HistoryScreen(Screen):
 
         dl = self._history_items[table.cursor_row]
         lines = [
-            f"[bold cyan]ID:[/] {dl.get('id', '?')}   [bold cyan]Site:[/] {dl.get('site', '?')}   [bold cyan]Type:[/] {dl.get('type', '?')}",
-            f"[bold cyan]Title:[/] {dl.get('title', '?')}",
-            f"[bold cyan]Status:[/] {dl.get('status', '?')}   [bold cyan]Progress:[/] {dl.get('progress', 0):.1f}%",
-            f"[bold cyan]Output Path:[/] {dl.get('path') or '-'}",
-            f"[bold cyan]Start Time:[/] {format_time(dl.get('start_time'))}   [bold cyan]End Time:[/] {format_time(dl.get('end_time'))}",
+            f"[bold cyan]ID:[/] {dl.get('id', '?')}   [bold cyan]{t('col_site')}:[/] {dl.get('site', '?')}   [bold cyan]{t('col_type')}:[/] {dl.get('type', '?')}",
+            f"[bold cyan]{t('col_title')}:[/] {literal(dl.get('title', '?'))}",
+            f"[bold cyan]{t('col_status')}:[/] {dl.get('status', '?')}   [bold cyan]{t('col_progress')}:[/] {dl.get('progress', 0):.1f}%",
+            f"[bold cyan]{t('col_output_path')}:[/] {literal(dl.get('path') or '-')}",
+            f"[bold cyan]{t('started')}:[/] {format_time(dl.get('start_time'))}   [bold cyan]{t('col_finished')}:[/] {format_time(dl.get('end_time'))}",
         ]
 
         if dl.get("error"):
-            lines.append(f"[bold red]Error Details:[/] {dl.get('error')}")
+            lines.append(f"[bold red]{t('error_details')}:[/] {literal(dl.get('error'))}")
 
         quality = dl.get("quality")
         language = dl.get("language")
         if quality or language:
-            lines.append(f"[bold cyan]Quality/Lang:[/] {quality or '-'} / {language or '-'}")
+            lines.append(f"[bold cyan]{t('quality_language')}:[/] {quality or '-'} / {language or '-'}")
 
         tasks = dl.get("tasks", {})
         if tasks:
-            lines.append(f"[bold cyan]Tasks ({len(tasks)}):[/] " + ", ".join(f"{k}: {v.get('progress', 0):.1f}%" for k, v in tasks.items()))
+            lines.append(f"[bold cyan]{t('tasks')} ({len(tasks)}):[/] " + ", ".join(f"{literal(k)}: {v.get('progress', 0):.1f}%" for k, v in tasks.items()))
 
         detail_box.update("\n".join(lines))
 
@@ -240,7 +241,7 @@ class HistoryScreen(Screen):
             return
         path = dl.get("path")
         if not path or path == "-":
-            self.app.notify("Nessun percorso valido selezionato", severity="warning")
+            self.app.notify(t("no_valid_file_selected"), severity="warning")
             return
         success, msg = open_folder(path)
         severity = "information" if success else "error"
@@ -249,16 +250,16 @@ class HistoryScreen(Screen):
     @on(Button.Pressed, "#refresh-btn")
     def _on_refresh(self) -> None:
         self._refresh_history()
-        self.app.notify("History refreshed", severity="information")
+        self.app.notify(t("history_refreshed"), severity="information")
 
     @on(Button.Pressed, "#clear-history-btn")
     def _on_clear_history(self) -> None:
         try:
             download_tracker.clear_history()
             self._refresh_history()
-            self.app.notify("Cleared download history", severity="information")
+            self.app.notify(t("history_cleared"), severity="information")
         except Exception as e:
-            self.app.notify(f"Could not clear history: {e}", severity="error")
+            self.app.notify(t("could_not_clear", error=e), severity="error")
 
     @on(Button.Pressed, "#retry-history-btn")
     def _on_retry_history(self) -> None:
@@ -271,7 +272,7 @@ class HistoryScreen(Screen):
         title = dl.get("title")
 
         if not site or not title:
-            self.app.notify("Missing site or title information to retry.", severity="warning")
+            self.app.notify(t("retry_missing_info"), severity="warning")
             return
 
         # Reuse the exact search query + selected result index captured at download time when available, instead of guessing item 1
@@ -279,7 +280,7 @@ class HistoryScreen(Screen):
         cli_item = dl.get("cli_item")
         if cli_item is None:
             self.app.notify(
-                "Original search selection unknown for this entry; re-queuing item 1 (may not match).",
+                t("retry_unknown_selection"),
                 severity="warning",
             )
             cli_item = 0
@@ -288,11 +289,11 @@ class HistoryScreen(Screen):
         argv = builder.build_argv_from_params(site=site, search=cli_search, item=cli_item)
 
         if not argv:
-            self.app.notify("Could not construct equivalent command to retry.", severity="error")
+            self.app.notify(t("could_not_build_cmd"), severity="error")
             return
 
         try:
             item = enqueue_argv(argv)
-            self.app.notify(f"Re-queued download '{title[:25]}' ({item['id']})", severity="information")
-        except Exception as e:
-            self.app.notify(f"Failed to re-queue download: {e}", severity="error")
+            self.app.notify(t("added_to_queue_msg", title=title[:25], job_id=item["id"]), severity="information")
+        except (Exception, SystemExit) as e:
+            self.app.notify(t("queue_error", error=queue_error(e)), severity="error")

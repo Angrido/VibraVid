@@ -9,6 +9,7 @@ from textual import on, work
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
+from textual.content import Content
 from textual.css.query import NoMatches
 from textual.screen import Screen
 from textual.widgets import (
@@ -23,6 +24,7 @@ from textual.widgets import (
 from textual.widgets._selection_list import Selection
 
 from VibraVid.tui import artwork, bridge
+from VibraVid.tui.formatting import literal, queue_error
 from VibraVid.tui.i18n import t
 from VibraVid.tui.screens.range_modal import RangeSelectModal
 from VibraVid.tui.widgets.cover import CoverImage
@@ -101,9 +103,9 @@ class TitleDetailScreen(Screen):
                 yield CoverImage(max_cells=(40, 18), reserve=18, id="detail-cover")
                 # the seasons/episodes browser sits beside the cover, not below it: a tall cover would push it off screen
                 with Vertical(id="detail-info"):
-                    yield Static(str(getattr(self._item, "name", "?")), classes="detail-title")
-                    yield Static(self._meta_line(), classes="detail-meta")
-                    yield Static(self._desc_line(), classes="detail-meta")
+                    yield Static(str(getattr(self._item, "name", "?")), classes="detail-title", markup=False)
+                    yield Static(self._meta_line(), classes="detail-meta", markup=False)
+                    yield Static(self._desc_line(), classes="detail-meta", markup=False)
                     with Vertical(id="series-area"):
                         yield Static(t("seasons_episodes_title"), classes="panel-title")
                         yield LoadingIndicator(id="seasons-loading")
@@ -367,7 +369,7 @@ class TitleDetailScreen(Screen):
         # The worker can finish after the user left this screen, while its widgets are being removed.
         try:
             self.query_one("#seasons-loading", LoadingIndicator).display = False
-            self.query_one("#dsl-preview", Static).update(f"[red]{t('could_not_load_seasons', message=message)}[/red]")
+            self.query_one("#dsl-preview", Static).update(f"[red]{t('could_not_load_seasons', message=literal(message))}[/red]")
         except NoMatches:
             logger.debug("Season loading failed after the detail screen was closed: %s", message)
 
@@ -401,7 +403,7 @@ class TitleDetailScreen(Screen):
         episodes.clear_options()
         for ep in getattr(season, "episodes", []) or []:
             label = f"E{ep.number}  ·  {getattr(ep, 'name', '') or 'Episode'}"
-            episodes.add_option(Selection(label, ep.number, initial_state=ep.number in selected))
+            episodes.add_option(Selection(Content(label), ep.number, initial_state=ep.number in selected))
         self._update_dsl()
         self._show_cover(season=season.number, own_image=getattr(season, "image", None))
 
@@ -432,21 +434,15 @@ class TitleDetailScreen(Screen):
     # ── DSL preview ───────────────────────────────────────────────────────
 
     def _update_dsl(self) -> None:
-        picked = {s: eps for s, eps in self._episode_selections.items() if eps}
-        if not picked:
-            self.query_one("#dsl-preview", Static).update(t("dsl_hint"))
-            return
+        runs = self._selected_runs()
+        text = " + ".join(f"{{'season': '{season}', 'episode': '{episodes}'}}" for season, episodes in runs)
+        self.query_one("#dsl-preview", Static).update(f"selections = {text}" if runs else t("dsl_hint"))
 
-        if len(picked) == 1:
-            season, eps = next(iter(picked.items()))
-            total = self._season_episode_count(season)
-            text = f"selections = {{'season': '{season}', 'episode': '{compact_ranges(eps, total)}'}}"
-        else:
-            seasons = compact_ranges(set(picked), len(self._seasons))
-            all_full = all(len(eps) >= self._season_episode_count(s) > 0 for s, eps in picked.items())
-            episode = "*" if all_full else "<per-season>"
-            text = f"selections = {{'season': '{seasons}', 'episode': '{episode}'}}"
-        self.query_one("#dsl-preview", Static).update(text)
+    def _selected_runs(self) -> list[tuple[str, str]]:
+        picked = {s: eps for s, eps in self._episode_selections.items() if eps}
+        if len(picked) > 1 and all(len(eps) >= self._season_episode_count(s) > 0 for s, eps in picked.items()):
+            return [(compact_ranges(set(picked), len(self._seasons)), "*")]
+        return [(str(season), compact_ranges(eps, self._season_episode_count(season))) for season, eps in sorted(picked.items())]
 
     def _season_episode_count(self, season_number: int) -> int:
         for season in self._seasons:
@@ -458,40 +454,27 @@ class TitleDetailScreen(Screen):
 
     @on(Button.Pressed, "#dl")
     def _on_download(self) -> None:
-        if self._is_single:
-            self._start_download_worker(None, None)
-            self.app.action_open_area("downloads")
-        else:
-            picked = {s: eps for s, eps in self._episode_selections.items() if eps}
-            if not picked:
-                self.app.notify(t("select_at_least_one_ep"), severity="warning")
-                return
-            if len(picked) == 1:
-                season, eps = next(iter(picked.items()))
-                total = self._season_episode_count(season)
-                season_str = str(season)
-                episode_str = compact_ranges(eps, total)
-            else:
-                seasons = compact_ranges(set(picked), len(self._seasons))
-                all_full = all(len(eps) >= self._season_episode_count(s) > 0 for s, eps in picked.items())
-                season_str = seasons
-                episode_str = "*" if all_full else "1-*"
-            self._start_download_worker(season_str, episode_str)
-            self.app.action_open_area("downloads")
+        runs = [(None, None)] if self._is_single else self._selected_runs()
+        if not runs:
+            self.app.notify(t("select_at_least_one_ep"), severity="warning")
+            return
+        self._start_download_worker(runs)
+        self.app.action_open_area("downloads")
 
     @work(thread=True, exclusive=True, group="download")
-    def _start_download_worker(self, season: str | None, episodes: str | None) -> None:
+    def _start_download_worker(self, runs: list[tuple[str | None, str | None]]) -> None:
         from VibraVid.core.ui.tracker import context_tracker
         context_tracker.is_gui = True
+        started = False
         try:
-            success = bridge.start_download(self._site, self._item, season=season, episodes=episodes)
-            if success:
+            for season, episodes in runs:
+                try:
+                    started = bridge.start_download(self._site, self._item, season=season, episodes=episodes) or started
+                except Exception as e:
+                    logger.exception("download failed")
+                    self.app.call_from_thread(self.app.notify, t("download_error", error=str(e)), severity="error")
+            if started:
                 self.app.call_from_thread(self.app.notify, t("download_started_bg"), severity="information")
-            else:
-                self.app.call_from_thread(self.app.notify, t("download_failed_to_start"), severity="error")
-        except Exception as e:
-            logger.exception("download failed")
-            self.app.call_from_thread(self.app.notify, t("download_error", error=str(e)), severity="error")
         finally:
             context_tracker.is_gui = False
 
@@ -499,48 +482,35 @@ class TitleDetailScreen(Screen):
 
     @on(Button.Pressed, "#queue")
     def _on_queue(self) -> None:
-
         from VibraVid.cli.command.equivalent_command import EquivalentCommandBuilder
-        from VibraVid.cli.command.queue import enqueue_argv
+        from VibraVid.cli.command.queue import enqueue_many
         from VibraVid.tui.screens.search import _pick_options
 
         search_term = str(getattr(self._item, "name", "") or getattr(self._item, "title", "") or "")
-        season_str = None
-        episode_str = None
-
-        if not self._is_single:
-            picked = {s: eps for s, eps in self._episode_selections.items() if eps}
-            if not picked:
-                self.app.notify(t("select_at_least_one_ep_queue"), severity="warning")
-                return
-            if len(picked) == 1:
-                season, eps = next(iter(picked.items()))
-                total = self._season_episode_count(season)
-                season_str = str(season)
-                episode_str = compact_ranges(eps, total)
-            else:
-                seasons = compact_ranges(set(picked), len(self._seasons))
-                all_full = all(len(eps) >= self._season_episode_count(s) > 0 for s, eps in picked.items())
-                season_str = seasons
-                episode_str = "*" if all_full else "1-*"
+        runs = [(None, None)] if self._is_single else self._selected_runs()
+        if not runs:
+            self.app.notify(t("select_at_least_one_ep_queue"), severity="warning")
+            return
 
         builder = EquivalentCommandBuilder(excluded_dests=[])
-        argv = builder.build_argv_from_params(
-            site=self._site,
-            search=search_term,
-            item="0",
-            season=season_str,
-            episode=episode_str,
-            options=_pick_options(self._item),
-        )
-
-        if not argv:
+        argv_list = [
+            builder.build_argv_from_params(
+                site=self._site,
+                search=search_term,
+                item="0",
+                season=season,
+                episode=episodes,
+                options=_pick_options(self._item),
+            )
+            for season, episodes in runs
+        ]
+        if not all(argv_list):
             self.app.notify(t("could_not_build_cmd_queue"), severity="error")
             return
 
         try:
-            item = enqueue_argv(argv)
-            self.app.notify(t("added_item_to_queue_msg", id=item['id'], title=search_term[:25]), severity="information")
-        except Exception as e:
+            items = enqueue_many(argv_list)
+            self.app.notify(t("added_item_to_queue_msg", id=", ".join(item["id"] for item in items), title=search_term[:25]), severity="information")
+        except (Exception, SystemExit) as e:
             logger.exception("Failed to enqueue item")
-            self.app.notify(t("queue_error", error=str(e)), severity="error")
+            self.app.notify(t("queue_error", error=queue_error(e)), severity="error")

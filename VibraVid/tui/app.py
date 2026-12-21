@@ -24,6 +24,7 @@ from textual.screen import ModalScreen, Screen
 from textual.timer import Timer
 
 from VibraVid.core.ui.tracker import download_tracker
+from VibraVid.tui.i18n import t
 from VibraVid.tui.screens.downloads import DownloadsScreen
 from VibraVid.tui.screens.help import HelpScreen
 from VibraVid.tui.screens.history import HistoryScreen
@@ -125,6 +126,9 @@ class VibraVidApp(App):
 
             self.push_screen(TrackSelectModal(str(title), request["tracks"]), _answered)
             return
+
+    def notify(self, message: str, **kwargs) -> None:
+        super().notify(message, **{**kwargs, "markup": False})
 
     def _update_header_status(self) -> None:
         """Update subtitle with active download count and global speed."""
@@ -228,8 +232,8 @@ class VibraVidApp(App):
         if small and not self._small_terminal_warned:
             self._small_terminal_warned = True
             self.notify(
-                f"Terminal is smaller than {MIN_WIDTH}x{MIN_HEIGHT}: layout may degrade.",
-                title="Small terminal",
+                t("small_terminal", width=MIN_WIDTH, height=MIN_HEIGHT),
+                title=t("small_terminal_title"),
                 severity="warning",
             )
         elif not small:

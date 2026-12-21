@@ -11,6 +11,7 @@ from typing import Any, NamedTuple
 from textual import events, on
 from textual.app import ComposeResult
 from textual.binding import Binding
+from textual.content import Content
 from textual.message import Message
 from textual.widget import Widget
 from textual.widgets import Input, ListItem, ListView, Static
@@ -184,7 +185,7 @@ class FuzzyList(Widget):
 
         scored = []
         for it in self._items:
-            label = it.label.lower()
+            label = Content.from_markup(it.label).plain.lower()
             if query in label:
                 score = 1.0 + len(query) / max(len(label), 1)
             else:

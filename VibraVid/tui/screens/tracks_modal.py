@@ -51,7 +51,7 @@ class TrackSelectModal(ModalScreen[list[int] | None]):
     def compose(self) -> ComposeResult:
         with Vertical(id="tracks-modal-box"):
             yield Static(t("tracks_modal_title"), classes="panel-title")
-            yield Static(self._title, classes="placeholder-hint")
+            yield Static(self._title, classes="placeholder-hint", markup=False)
             yield SelectionList[int](
                 *[(describe_track(track), track["index"], bool(track.get("selected"))) for track in self._tracks],
                 id="tracks-list",
