@@ -140,3 +140,11 @@ def test_iso_639_1_and_639_2_codes_are_equivalent_with_flags():
     for token in ("it_forced", "ita_forced", "it-IT_forced"):
         streams, _ = _select(token)
         assert _ids(streams) == {"ita-forced"}, token
+
+
+def test_an_explicit_subtitle_source_keeps_the_forced_track_of_every_language():
+    from VibraVid.core.downloader._generic import Generic_Downloader
+
+    narrowed, _ = Generic_Downloader._narrow_explicit_subtitle_cands(_pool(), "ita_forced|eng_forced")
+    picks = Generic_Downloader._best_per_variant_explicit(narrowed)
+    assert {s.id for s in picks} == {"ita-forced", "eng-forced"}
