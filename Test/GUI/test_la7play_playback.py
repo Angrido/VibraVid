@@ -59,6 +59,7 @@ def test_la7play_missing_drm_or_malformed_data_fails_closed():
 def test_protected_la7play_does_not_fetch_manifest():
     html = _html(drm=True)
     class Response:
+        status_code = 200
         text = html
         def raise_for_status(self):
             pass
@@ -78,11 +79,13 @@ def test_protected_la7play_does_not_fetch_manifest():
 
 
 def test_cinema_page_keeps_its_dash_source_for_the_widevine_download():
-    mpd = "https://cdn.example.org/film/manifest.mpd"
-    html = _html(drm=True) + f'<a href="{mpd}"></a>'
+    page = (
+        '<script>var page = {"videoData":{"title":"Film","cf_remote_url":"/0_film123","drm":true}};'
+        'var x = {"playerSettings":{"hostnameCdnDrm":"https://drm.example.org"}};</script>'
+    )
     class Response:
-        def __init__(self, text):
-            self.text = text
+        status_code = 200
+        text = page
         def raise_for_status(self):
             pass
     class Client:
@@ -91,9 +94,8 @@ def test_cinema_page_keeps_its_dash_source_for_the_widevine_download():
         def __exit__(self, *args):
             pass
         def get(self, url, **kwargs):
-            if url == mpd:
-                return Response('<ContentProtection schemeIdUri="urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed"/>')
-            return Response(html)
+            return Response()
     with patch("VibraVid.services.la7.client.create_client", return_value=Client()):
         info = get_playback_info("https://www.la7.it/la7-cinema-tutti-i-film/film-123")
-    assert info["dash_url"] == mpd and info["drm"] == "Widevine"
+    assert info["dash_url"] == "https://drm.example.org/0_film123/DASH/0_film123.mpd"
+    assert info["drm"] == "Widevine"

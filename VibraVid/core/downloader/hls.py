@@ -332,7 +332,7 @@ class HLS_Downloader(BaseDownloader):
                 continue
 
             lang = getattr(s, "resolved_language", "") or getattr(s, "language", "") or ""
-            if self.media_downloader._ext_lang_matches(lang, "subtitle"):
+            if self.media_downloader._ext_track_matches({"language": lang, "cc": True}, "subtitle"):
                 matches.append(s)
 
         if matches:

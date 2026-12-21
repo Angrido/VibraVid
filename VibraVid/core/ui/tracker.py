@@ -422,6 +422,12 @@ class DownloadTracker(metaclass=SingletonMeta):
             except Exception:
                 pass
 
+    def discard(self, download_id: str | None) -> None:
+        with self._lock:
+            self.downloads.pop(download_id, None)
+            self.stop_events.pop(download_id, None)
+            self.active_processes.pop(download_id, None)
+
     def get_active_downloads(self) -> list[dict[str, Any]]:
         with self._lock:
             # Clean up very old downloads with no tracker updates.

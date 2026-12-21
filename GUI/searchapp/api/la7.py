@@ -4,14 +4,20 @@ import logging
 from dataclasses import replace
 from urllib.parse import urlsplit
 
+from VibraVid.services.la7.scrapper import GetSerieInfo
+
 from .generic import GenericStreamingAPI
 from .la7_artwork import archive_artwork
 
 logger = logging.getLogger(__name__)
 
 
+def _is_program(url: str | None, path_id: str | None) -> bool:
+    return bool(url and path_id) and urlsplit(url).path.rstrip("/") == path_id.rstrip("/") + "/video"
+
+
 class La7API(GenericStreamingAPI):
-    """LA7 search results represent standalone videos, not browsable series."""
+    """LA7 programs are browsable series; every other result is a standalone video."""
 
     site_name = "la7"
     base_url = "https://www.la7.it"
@@ -20,11 +26,18 @@ class La7API(GenericStreamingAPI):
     def _build_entry(self, item_dict):
         """Route LA7 videos directly while retaining the original provider payload."""
         entry = super()._build_entry(item_dict)
-        entry.type = "movie"
+        if not _is_program(entry.url, entry.path_id):
+            entry.type = "movie"
         return entry
+
+    def _build_scraper(self, media_item):
+        path_id = media_item.path_id or (media_item.raw_data or {}).get("path_id")
+        return GetSerieInfo(path_id) if path_id else None
 
     def start_download(self, media_item, season=None, episodes=None):
         """Route LA7 episodes directly despite provider raw_data marking them as TV."""
+        if _is_program(media_item.url, media_item.path_id):
+            return super().start_download(media_item, season, episodes)
         # GenericStreamingAPI prefers raw_data over the GUI media type.
         # Normalize only the handoff copy, preserving the original search result.
         direct_data = dict(media_item.raw_data or media_item.__dict__)
