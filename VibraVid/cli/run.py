@@ -52,7 +52,7 @@ from VibraVid.utils.upload.update import (
     maybe_auto_update_binaries,
     update_command,
 )
-from VibraVid.utils.upload.version import __title__, __version__
+from VibraVid.utils.upload.version import __repository__, __title__, __version__
 
 console = Console()
 msg = Prompt()
@@ -445,7 +445,7 @@ def _show_update_notice(info: dict) -> None:
     
     tag = info["latest"]
     tag_url = tag if str(tag).startswith("v") else f"v{tag}"
-    link = f"[link=https://github.com/AstraeLabs/VibraVid/releases/tag/{tag_url}]{tag}[/link]"
+    link = f"[link=https://github.com/{__repository__}/releases/tag/{tag_url}]{tag}[/link]"
     if info["mode"] == "installer":
         hint = "Run with [#FFD60A]-UP [#00BCD4]to auto-update"
     else:

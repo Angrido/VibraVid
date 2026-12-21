@@ -2,16 +2,16 @@
 
 DRM HLS/DASH downloader.
 
-[![Windows](https://img.shields.io/badge/🪟_Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white&labelColor=2d3748)](https://github.com/AstraeLabs/VibraVid/releases/latest/download/VibraVid_win_2025_x64.exe)
-[![macOS](https://img.shields.io/badge/🍎_macOS-000000?style=for-the-badge&logo=apple&logoColor=white&labelColor=2d3748)](https://github.com/AstraeLabs/VibraVid/releases/latest/download/VibraVid_mac_15_arm64)
-[![Linux](https://img.shields.io/badge/🐧_Linux_latest-FCC624?style=for-the-badge&logo=linux&logoColor=black&labelColor=2d3748)](https://github.com/AstraeLabs/VibraVid/releases/latest/download/VibraVid_linux_24_04_x64)
+[![Windows](https://img.shields.io/badge/🪟_Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white&labelColor=2d3748)](https://github.com/Angrido/VibraVid/releases/latest/download/VibraVid_win_2025_x64.exe)
+[![macOS](https://img.shields.io/badge/🍎_macOS-000000?style=for-the-badge&logo=apple&logoColor=white&labelColor=2d3748)](https://github.com/Angrido/VibraVid/releases/latest/download/VibraVid_mac_15_arm64)
+[![Linux](https://img.shields.io/badge/🐧_Linux_latest-FCC624?style=for-the-badge&logo=linux&logoColor=black&labelColor=2d3748)](https://github.com/Angrido/VibraVid/releases/latest/download/VibraVid_linux_24_04_x64)
 
 ## Installation
 
 ### Manual clone
 
 ```bash
-git clone https://github.com/AstraeLabs/VibraVid.git
+git clone https://github.com/Angrido/VibraVid.git
 cd VibraVid
 ```
 
@@ -60,7 +60,7 @@ Folders ignored by `.gitignore` (e.g. `Video/`) are **not** deleted by the reset
 
 ```bash
 git init
-git remote add origin https://github.com/AstraeLabs/VibraVid.git
+git remote add origin https://github.com/Angrido/VibraVid.git
 git fetch origin
 git reset --hard origin/main
 ```

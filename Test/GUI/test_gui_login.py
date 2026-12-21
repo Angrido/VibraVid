@@ -216,3 +216,65 @@ def test_a_public_domain_is_served_when_listed_or_when_login_is_on(monkeypatch, 
     monkeypatch.delenv("VIBRAVID_USERNAME")
     monkeypatch.setenv("ALLOWED_HOSTS", "vibravid.example.com")
     assert security.foreign_host_blocked("vibravid.example.com") is False
+
+
+def test_a_token_with_non_ascii_characters_is_refused_not_an_error(monkeypatch):
+    monkeypatch.setenv("VIBRAVID_BOT_SECRET", "s3cret")
+    response = Client().post("/api/bot/search/", data="{}", content_type="application/json",
+                             HTTP_HOST="127.0.0.1", HTTP_X_VIBRAVID_TOKEN="tökén")
+    assert response.status_code == 403
+
+
+def test_the_settings_page_with_the_credentials_is_not_kept_by_the_browser():
+    assert "no-store" in _get(Client(), "/settings/")["Cache-Control"]
+
+
+def test_failed_logins_older_than_the_window_are_forgotten(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(security.time, "monotonic", lambda: clock[0])
+    throttle = security.LoginThrottle()
+    for number in range(50):
+        throttle.record_failure(f"10.0.0.{number}")
+
+    clock[0] += throttle.WINDOW_SECONDS + 1
+    throttle.record_failure("10.0.1.1")
+
+    assert list(throttle._failures) == ["10.0.1.1"]
+
+
+def _fail_login(client, forwarded):
+    return client.post("/login/", {"username": "admin", "password": "nope"}, HTTP_HOST="127.0.0.1",
+                       HTTP_X_FORWARDED_FOR=forwarded).status_code
+
+
+def test_behind_a_trusted_proxy_the_lockout_follows_the_visitor(auth_on, monkeypatch):
+    monkeypatch.setenv("TRUST_X_FORWARDED_FOR", "true")
+    client = Client()
+    for number in range(security.LoginThrottle.MAX_FAILURES):
+        assert _fail_login(client, f"1.1.1.{number}, 203.0.113.7") == 401
+
+    assert _fail_login(client, "9.9.9.9, 203.0.113.7") == 429
+    assert _fail_login(client, "203.0.113.8") == 401
+
+
+def test_the_forwarded_address_is_ignored_unless_the_proxy_is_trusted(auth_on, monkeypatch):
+    monkeypatch.delenv("TRUST_X_FORWARDED_FOR", raising=False)
+    client = Client()
+    for number in range(security.LoginThrottle.MAX_FAILURES):
+        assert _fail_login(client, f"203.0.113.{number}") == 401
+
+    assert _fail_login(client, "203.0.113.200") == 429
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permissions")
+def test_the_generated_secret_key_is_readable_only_by_its_owner(monkeypatch, tmp_path):
+    from webgui import settings
+
+    monkeypatch.delenv("DJANGO_SECRET_KEY", raising=False)
+    monkeypatch.setattr(settings, "_DB_DIR", tmp_path)
+
+    key = settings._get_secret_key()
+
+    key_file = tmp_path / ".django_secret_key"
+    assert key_file.read_text(encoding="utf-8") == key
+    assert key_file.stat().st_mode & 0o777 == 0o600

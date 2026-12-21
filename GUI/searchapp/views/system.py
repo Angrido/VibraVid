@@ -139,7 +139,7 @@ def check_updates(request: HttpRequest) -> JsonResponse:
     """Return current and latest version info, with a 1-hour in-memory cache."""
     import urllib.request
 
-    from VibraVid.utils.upload.update import auto_check_enabled
+    from VibraVid.utils.upload.update import _RELEASE_URL, auto_check_enabled
     from VibraVid.utils.upload.version import __version__
 
     if not auto_check_enabled():
@@ -150,8 +150,7 @@ def check_updates(request: HttpRequest) -> JsonResponse:
         return JsonResponse(cached["result"])
 
     try:
-        api_url = "https://api.github.com/repos/AstraeLabs/VibraVid/releases/latest"
-        req = urllib.request.Request(api_url, headers={"User-Agent": "VibraVid-update-check/1"})
+        req = urllib.request.Request(_RELEASE_URL, headers={"User-Agent": "VibraVid-update-check/1"})
         with urllib.request.urlopen(req, timeout=5) as resp:
             data = json.loads(resp.read())
         latest = data.get("tag_name", "").lstrip("v")

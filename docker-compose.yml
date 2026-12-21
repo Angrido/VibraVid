@@ -1,6 +1,6 @@
 services:
   vibravid:
-    image: ghcr.io/astraelabs/vibravid:${VIBRAVID_TAG:-latest}
+    image: ghcr.io/angrido/vibravid:${VIBRAVID_TAG:-latest}
     build:
       context: .
       dockerfile: dockerfile
@@ -94,6 +94,7 @@ services:
 
       # Uncomment for private network deployment (behind reverse proxy)
       # USE_X_FORWARDED_HOST: "true"
+      # TRUST_X_FORWARDED_FOR: "true"
       # SECURE_PROXY_SSL_HEADER_ENABLED: "true"
       # CSRF_COOKIE_SECURE: "true"
       # SESSION_COOKIE_SECURE: "true"
@@ -133,7 +134,7 @@ services:
 
   telegram:
     profiles: ["telegram"]
-    image: ghcr.io/astraelabs/vibravid:${VIBRAVID_TAG:-latest}
+    image: ghcr.io/angrido/vibravid:${VIBRAVID_TAG:-latest}
     build:
       context: .
       dockerfile: dockerfile

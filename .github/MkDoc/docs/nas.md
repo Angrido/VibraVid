@@ -10,7 +10,7 @@ This guide explains how to run VibraVid on a NAS or home server using Docker Com
 - The VibraVid repository cloned or downloaded
 
 ```bash
-git clone https://github.com/AstraeLabs/VibraVid.git
+git clone https://github.com/Angrido/VibraVid.git
 cd VibraVid
 ```
 
@@ -194,7 +194,7 @@ QNAP devices frequently use ARM64 processors. The VibraVid Docker image is publi
 2. Open a terminal via SSH or the QNAP shell and clone the repository:
 
 ```bash
-git clone https://github.com/AstraeLabs/VibraVid.git
+git clone https://github.com/Angrido/VibraVid.git
 cd VibraVid
 ```
 

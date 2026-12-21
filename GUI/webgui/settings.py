@@ -71,6 +71,8 @@ def _get_secret_key() -> str:
         from django.core.management.utils import get_random_secret_key
 
         generated = get_random_secret_key()
+        key_file.touch(mode=0o600)
+        key_file.chmod(0o600)
         key_file.write_text(generated, encoding="utf-8")
         return generated
     except Exception:

@@ -4,6 +4,7 @@ import logging
 
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
+from django.views.decorators.cache import never_cache
 from searchapp.api import get_available_sites, get_site_categories
 
 from VibraVid.utils.config import tomllib
@@ -152,6 +153,7 @@ def _conf_text(filename: str) -> str:
         return f"# Non riesco a leggere {filename}: {exc}"
 
 
+@never_cache
 def cinema_system(request: HttpRequest) -> HttpResponse:
     """System: show providers, hidden services, and config content."""
     from VibraVid.services._base.site_loader import hidden_services

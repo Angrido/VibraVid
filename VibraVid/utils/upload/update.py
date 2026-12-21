@@ -24,7 +24,7 @@ from VibraVid.utils import config_manager
 from VibraVid.utils.console.message import SHOW, _cells, format_status, links_column
 from VibraVid.utils.http_client import create_client
 
-from .version import __author__, __title__
+from .version import __repository__, __title__
 from .version import __version__ as source_code_version
 
 # Variable
@@ -45,7 +45,7 @@ _GENERIC_UPDATABLE_TOOLS = {
     "yt-dlp": ["yt-dlp"],
     "deno": ["deno"],
 }
-_RELEASE_URL = f"https://api.github.com/repos/{__author__}/{__title__}/releases/latest"
+_RELEASE_URL = f"https://api.github.com/repos/{__repository__}/releases/latest"
 _RELEASE_CACHE_TTL = 24 * 60 * 60
 _RELEASE_ERROR_TTL = 30 * 60
 _CHECK_TIMEOUT = 4
@@ -252,7 +252,7 @@ def download_release_asset(asset: dict, *, destination: str | Path | None = None
     if not name or name in {".", ".."} or name != Path(name).name or not re.fullmatch(r"[\w.\-]+", name):
         raise ValueError("Unsafe release asset name")
     if (parsed.scheme, parsed.netloc) != ("https", "github.com") or not parsed.path.startswith(
-        f"/{__author__}/{__title__}/releases/download/"
+        f"/{__repository__}/releases/download/"
     ):
         raise ValueError("Unexpected release asset URL")
     target = Path(destination) if destination is not None else Path.home() / "Downloads" / "VibraVid" / name

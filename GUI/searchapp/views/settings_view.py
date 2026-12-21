@@ -21,6 +21,7 @@ from .._download_infra import set_max_download_slots
 from ..security import require_service_upload, service_upload_allowed
 
 MAX_SERVICE_ZIP_BYTES = 50 * 1024 * 1024
+MAX_SERVICE_UNPACKED_BYTES = 500 * 1024 * 1024
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +104,8 @@ def upload_service_zip(request: HttpRequest) -> JsonResponse:
         # Extract
         try:
             with zipfile.ZipFile(zip_path, "r") as zf:
+                if sum(entry.file_size for entry in zf.infolist()) > MAX_SERVICE_UNPACKED_BYTES:
+                    return JsonResponse({"success": False, "error": "Archive too large."}, status=413)
                 zf.extractall(tmp_dir)
         except zipfile.BadZipFile:
             return JsonResponse({"success": False, "error": "The ZIP file is invalid or damaged."}, status=400)

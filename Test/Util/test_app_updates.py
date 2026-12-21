@@ -95,7 +95,7 @@ class _Client:
 def _asset(body: bytes, *, digest=None):
     return {
         "name": "VibraVid_win_2025_x64.exe",
-        "browser_download_url": "https://github.com/AstraeLabs/VibraVid/releases/download/v1.4.7/VibraVid_win_2025_x64.exe",
+        "browser_download_url": "https://github.com/Angrido/VibraVid/releases/download/v1.4.7/VibraVid_win_2025_x64.exe",
         "size": len(body),
         "digest": digest if digest is not None else "sha256:" + hashlib.sha256(body).hexdigest(),
     }

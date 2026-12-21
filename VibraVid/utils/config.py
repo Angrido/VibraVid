@@ -33,8 +33,8 @@ DOMAINS_FILENAME = "domains.json"
 DOMAIN_OVERRIDES_FILENAME = "domain_overrides.json"
 GITHUB_DOMAINS_PATH = ".github/script/domains.json"
 
-CONFIG_DOWNLOAD_URL = "https://raw.githubusercontent.com/AstraeLabs/VibraVid/refs/heads/main/Conf/config.toml"
-CONFIG_LOGIN_DOWNLOAD_URL = "https://raw.githubusercontent.com/AstraeLabs/VibraVid/refs/heads/main/Conf/login.toml"
+CONFIG_DOWNLOAD_URL = "https://raw.githubusercontent.com/Angrido/VibraVid/refs/heads/main/Conf/config.toml"
+CONFIG_LOGIN_DOWNLOAD_URL = "https://raw.githubusercontent.com/Angrido/VibraVid/refs/heads/main/Conf/login.toml"
 DOMAIN_REFRESH_INTERVAL_SECONDS = 1800
 
 

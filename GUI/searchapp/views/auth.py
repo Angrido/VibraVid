@@ -7,10 +7,6 @@ from django.views.decorators.http import require_http_methods
 from .. import security
 
 
-def _client_address(request) -> str:
-    return request.META.get("REMOTE_ADDR", "")
-
-
 def _safe_next(request, value: str) -> str:
     if value and url_has_allowed_host_and_scheme(value, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
         return value
@@ -27,7 +23,7 @@ def login_view(request):
     status = 200
     username = request.POST.get("username", "")
     if request.method == "POST":
-        address = _client_address(request)
+        address = security.client_address(request)
         if security.login_throttle.is_blocked(address):
             error = "Too many failed attempts. Try again in a few minutes."
             status = 429

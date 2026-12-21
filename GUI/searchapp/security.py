@@ -34,6 +34,14 @@ def gui_auth_enabled() -> bool:
     return bool(_env("VIBRAVID_USERNAME") and os.environ.get("VIBRAVID_PASSWORD"))
 
 
+def client_address(request) -> str:
+    if _env("TRUST_X_FORWARDED_FOR").lower() in {"1", "true", "yes", "on"}:
+        forwarded = request.headers.get("X-Forwarded-For", "").rsplit(",", 1)[-1].strip()
+        if forwarded:
+            return forwarded
+    return request.META.get("REMOTE_ADDR", "")
+
+
 def service_upload_allowed() -> bool:
     return _env("VIBRAVID_ALLOW_SERVICE_UPLOAD").lower() in {"1", "true", "yes", "on"}
 
@@ -118,6 +126,9 @@ class LoginThrottle:
 
     def record_failure(self, address: str) -> None:
         with self._lock:
+            for known in list(self._failures):
+                if not self._recent(known):
+                    del self._failures[known]
             self._recent(address).append(time.monotonic())
 
     def reset(self, address: str) -> None:
