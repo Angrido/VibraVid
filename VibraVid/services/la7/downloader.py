@@ -3,6 +3,7 @@
 import os
 import time
 
+from curl_cffi.requests.exceptions import HTTPError
 from rich.console import Console
 
 from VibraVid.core.downloader import DASH_Downloader, HLS_Downloader, MP4_Downloader
@@ -99,9 +100,7 @@ def _download_episode(obj_episode, index_season_selected, index_episode_selected
             drm_preference=DRMType.WIDEVINE,
         ).start()
 
-        if result and not result.error:
-            return result
-        return None
+        return result
 
     return _download_clear_stream(obj_episode.url, info, output_path)
 
@@ -127,10 +126,10 @@ def _download_clear_stream(page_url: str, info: dict, output_path: str):
                 path=output_path,
                 referer=page_url,
             )
-    except Exception as exc:
+    except HTTPError as exc:
         console.print(f"[red]La7 download rejected by the source server: {exc}")
         return None
-    return None
+    raise ValueError("La7 page does not expose a downloadable non-DRM source")
 
 
 def download_film(select_title: Entries):
@@ -187,10 +186,7 @@ def download_film(select_title: Entries):
             drm_preference=DRMType.WIDEVINE,
         ).start()
 
-        if result and not result.error:
-            return result
-
-        return None
+        return result
 
     return _download_clear_stream(select_title.url, info, output_path)
 

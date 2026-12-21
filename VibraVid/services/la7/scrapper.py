@@ -399,7 +399,7 @@ class GetSerieInfo:
             except (json.JSONDecodeError, TypeError):
                 continue
 
-            nodes = data.get("@graph", []) if isinstance(data, dict) else data
+            nodes = data.get("@graph", [data]) if isinstance(data, dict) else data
             if not isinstance(nodes, list):
                 nodes = [nodes]
             for node in nodes:
@@ -521,6 +521,11 @@ class GetSerieInfo:
             except Exception as exc:
                 logger.warning("La7 series name resolution failed: %s", exc)
 
+    def getNumberSeason(self) -> int:
+        if not len(self.seasons_manager):
+            self.collect_info_title()
+        return len(self.seasons_manager)
+
     def getEpisodeSeasons(self, season_number: int) -> list:
         """Fetch the selected category's episode pages on demand."""
         season = self.seasons_manager.get_season_by_number(season_number)
@@ -529,14 +534,18 @@ class GetSerieInfo:
             return []
         if season_number not in self._loaded_sections:
             seen_urls = {episode.url for episode in season.episodes.episodes}
+            loaded_this_run: set[str] = set()
             page_number = 1
             try:
                 with create_client(headers={"user-agent": get_userAgent()}) as client:
                     while True:
                         html = self._fetch_page(client, season.slug, page_number)
-                        for title, episode_url in self._extract_episodes(
-                            html, season.slug
-                        ):
+                        page_episodes = self._extract_episodes(html, season.slug)
+                        page_urls = {episode_url for _title, episode_url in page_episodes}
+                        if page_number > 1 and page_urls <= loaded_this_run:
+                            break
+                        loaded_this_run |= page_urls
+                        for title, episode_url in page_episodes:
                             if episode_url in seen_urls:
                                 continue
                             seen_urls.add(episode_url)

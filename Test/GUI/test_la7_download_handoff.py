@@ -50,3 +50,27 @@ def test_la7_download_handles_missing_raw_data(monkeypatch):
     assert captured[0]["direct_item"]["type"] == "movie"
     assert captured[0]["direct_item"]["url"] == item.url
     assert item.type == "tv"
+
+
+def test_a_la7_program_stays_a_series_with_its_categories(monkeypatch):
+    raw_data = {"name": "Otto e mezzo", "type": "tv", "url": "https://www.la7.it/otto-e-mezzo/video", "path_id": "/otto-e-mezzo"}
+    adapter = La7API()
+
+    entry = adapter._build_entry(raw_data)
+
+    assert entry.type == "tv"
+    assert adapter._build_scraper(entry).path_id == "otto-e-mezzo"
+
+
+def test_a_la7_program_download_keeps_the_series_route(monkeypatch):
+    url = "https://www.la7.it/otto-e-mezzo/video"
+    raw_data = {"name": "Otto e mezzo", "type": "tv", "url": url, "path_id": "/otto-e-mezzo"}
+    item = Entries(name="Otto e mezzo", type="tv", url=url, path_id="/otto-e-mezzo", raw_data=raw_data)
+    adapter = La7API()
+    captured = []
+    monkeypatch.setattr(adapter, "_get_search_fn", lambda: lambda **kwargs: captured.append(kwargs) or True)
+    monkeypatch.setattr(adapter, "get_cached_scraper", lambda media: None)
+
+    assert adapter.start_download(item, season="1", episodes="2") is True
+    assert captured[0]["direct_item"]["type"] == "tv"
+    assert captured[0]["selections"] is not None

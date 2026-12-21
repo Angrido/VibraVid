@@ -618,3 +618,49 @@ def test_title_search_keeps_video_when_no_program_matches(monkeypatch):
 
     assert la7.title_search("otto e mezzo ospite") == 1
     assert la7.entries_manager.get(0).type == "movie"
+
+
+def test_getserieinfo_stops_when_a_page_adds_no_new_episode(monkeypatch):
+    @contextmanager
+    def create_client(**kwargs):
+        yield object()
+
+    monkeypatch.setattr(scrapper, "create_client", create_client)
+    info = scrapper.GetSerieInfo("looping-program")
+    info.seasons_manager.add(
+        scrapper.Season(number=1, name="Puntate", type="Category", slug="https://www.la7.it/looping-program/puntate")
+    )
+    requested_pages = []
+
+    def fetch_page(client, section, page):
+        requested_pages.append(page)
+        return "same page"
+
+    info._fetch_page = fetch_page
+    info._extract_episodes = lambda html, section: [("Episode", "https://www.la7.it/looping-program/puntate/1")]
+    info._has_next_page = lambda html, section, page: True
+
+    assert len(info.getEpisodeSeasons(1)) == 1
+    assert requested_pages == [1, 2]
+
+
+def test_episodes_are_read_from_a_top_level_json_ld_item_list():
+    info = scrapper.GetSerieInfo("otto-e-mezzo")
+    payload = {
+        "@type": "ItemList",
+        "itemListElement": [{"item": {"url": "/otto-e-mezzo/puntate/puntata-1", "name": "Puntata 1"}}],
+    }
+    html = f'<script type="application/ld+json">{json.dumps(payload)}</script>'
+
+    assert info._extract_episodes(html, "https://www.la7.it/otto-e-mezzo/puntate") == [
+        ("Puntata 1", "https://www.la7.it/otto-e-mezzo/puntate/puntata-1")
+    ]
+
+
+def test_getserieinfo_counts_its_categories_for_the_web_gui(monkeypatch):
+    info = scrapper.GetSerieInfo("otto-e-mezzo")
+    monkeypatch.setattr(
+        info, "collect_info_title", lambda: info.seasons_manager.add(scrapper.Season(number=1, name="Puntate", slug="/x"))
+    )
+
+    assert info.getNumberSeason() == 1
