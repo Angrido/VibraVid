@@ -72,6 +72,10 @@ def _newer_version(latest: str, current: str) -> bool:
     return left + (0,) * (width - len(left)) > right + (0,) * (width - len(right))
 
 
+def _same_version(local: str | None, remote: str | None) -> bool:
+    return local == remote or (_numeric_version(local) is not None and _numeric_version(local) == _numeric_version(remote))
+
+
 def _os_release_version() -> str | None:
     try:
         values = {}
@@ -380,7 +384,7 @@ def check_binary_update(tool: str, exec_names: list[str]) -> dict:
     local = binary_paths.get_installed_tool_version(tool, f"{exec_names[0]}{ext}")
     newer_by_hand = local != binary_paths.get_local_tool_version(tool) and _newer_version(local, remote)
 
-    if local is not None and (local == remote or newer_by_hand):
+    if local is not None and (_same_version(local, remote) or newer_by_hand):
         missing = [f"{name}{ext}" for name in exec_names if not binary_paths.get_binary_path(tool, f"{name}{ext}")]
         if not missing:
             logger.debug(f"{tool} is up to date (local: {local}, latest: {remote})")

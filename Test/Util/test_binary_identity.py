@@ -189,3 +189,12 @@ def test_a_newer_velora_is_replaced_only_if_we_installed_it(managed, answer):
     paths.set_local_tool_version("velora", "2.10.0")  # ours: the published version was rolled back
     assert updater.check_binary_update("velora", ["velora"])["updated"] is True
     assert downloads == [exe]
+
+
+def test_a_published_version_with_a_v_prefix_matches_the_binary(managed, answer, monkeypatch):
+    paths, _, downloads = managed
+    answer.out = VELORA_VERSION
+    monkeypatch.setattr(paths, "get_remote_tool_version", lambda tool: "v2.2.0")
+
+    assert updater.check_binary_update("velora", ["velora"])["updated"] is False
+    assert downloads == []
