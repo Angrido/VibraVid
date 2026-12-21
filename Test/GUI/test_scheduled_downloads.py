@@ -157,6 +157,23 @@ def test_a_download_that_cannot_start_is_kept_as_failed(client, monkeypatch):
     assert (job.status, job.note) == ("failed", "provider gone")
 
 
+def test_a_job_with_nothing_to_download_is_kept_with_the_reason(client, monkeypatch):
+    from django.contrib import messages
+
+    monkeypatch.setattr(download, "_run_download_in_thread", lambda *a, **k: None)
+    monkeypatch.setattr("searchapp.views.start_download",
+                        lambda request: messages.warning(request, "No episodes are available in the selected audio language."))
+    _add(client)
+
+    assert runner.run_due(now=timezone.now() + timedelta(hours=1, minutes=1)) == 0
+    job = ScheduledDownload.objects.get()
+    assert (job.status, job.note) == ("failed", "No episodes are available in the selected audio language.")
+
+
+def test_an_update_with_an_unusual_digit_as_id_is_not_found(client):
+    assert client.post("/schedule/update/", {"id": "²", "action": "remove"}).status_code == 404
+
+
 # --- changing -------------------------------------------------------------------------------------------------------------
 def test_remove_deletes_the_job(client):
     _add(client)
