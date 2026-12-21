@@ -421,6 +421,8 @@ class ConfigAccessor:
 
 
 class ConfigManager:
+    _domain_refresh_started = False
+
     def __init__(self) -> None:
         """Initialize the ConfigManager with caching."""
         self.base_path = None
@@ -724,9 +726,10 @@ class ConfigManager:
 
     def _start_domain_refresh_loop(self) -> None:
         """Start a background thread that re-fetches domains.json every DOMAIN_REFRESH_INTERVAL_SECONDS."""
-        if not self.fetch_domain_online:
+        if not self.fetch_domain_online or self._domain_refresh_started:
             return
 
+        self._domain_refresh_started = True
         thread = threading.Thread(
             target=self._domain_refresh_worker,
             name="domain-refresh",
@@ -737,6 +740,8 @@ class ConfigManager:
     def _domain_refresh_worker(self) -> None:
         while True:
             time.sleep(DOMAIN_REFRESH_INTERVAL_SECONDS)
+            if not self.fetch_domain_online:
+                continue
             try:
                 data = _startup_prefetch._fetch_domains()
                 self._set_domains(data)
@@ -821,8 +826,7 @@ class ConfigManager:
     def _save_domains_to_appropriate_location(self) -> None:
         """Save domains to the conf directory."""
         try:
-            with open(self.domains_path, "w", encoding="utf-8") as f:
-                json.dump(self._domains_raw, f, indent=4, ensure_ascii=False)
+            self._write_toml(self.domains_path, json.dumps(self._domains_raw, indent=4, ensure_ascii=False))
         except Exception as save_error:
             console.print(f"[red]Could not save domains to file: {str(save_error)}")
 

@@ -162,3 +162,14 @@ def test_a_site_without_a_published_domain_cannot_be_overridden(tmp_path):
 
     with pytest.raises(ValueError):
         manager.approve_domain("raiplay", "https://elsewhere.example/")
+
+
+def test_reloading_the_configuration_keeps_one_refresh_thread(tmp_path, monkeypatch):
+    manager = _manager(tmp_path)
+    started = []
+    monkeypatch.setattr("VibraVid.utils.config.threading.Thread", lambda **kwargs: type("T", (), {"start": lambda self: started.append(kwargs["name"])})())
+
+    manager._start_domain_refresh_loop()
+    manager._start_domain_refresh_loop()
+
+    assert started == ["domain-refresh"]

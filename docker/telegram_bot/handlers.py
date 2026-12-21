@@ -139,13 +139,16 @@ async def _remote_pick(event) -> bool:
         await event.edit("❌ Can't read the seasons. Try again or use the GUI.")
         return False
 
-    buttons = [
-        [Button.inline(
-            f"📅 Season {s['number']} ({s.get('episodes', 0)} ep)",
+    compact = len(seasons) > 20
+    keys = [
+        Button.inline(
+            f"S{s['number']} ({s.get('episodes', 0)})" if compact else f"📅 Season {s['number']} ({s.get('episodes', 0)} ep)",
             f"s:{token}:{int(idx)}:{s['number']}:{int(s.get('episodes') or 0)}",
-        )]
-        for s in seasons[:20]
+        )
+        for s in seasons[:99]
     ]
+    per_row = 3 if compact else 1
+    buttons = [keys[start:start + per_row] for start in range(0, len(keys), per_row)]
     await _edit_or_upgrade_to_photo(
         event, item, f"📺 <b>{_esc(title)}</b> — which season?", buttons=buttons,
     )

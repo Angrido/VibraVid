@@ -398,6 +398,9 @@ async def create_async_client(
 
 def fetch_image_bytes(url: str, timeout: int = 10) -> bytes | None:
     """Download raw image bytes from a URL (cover art, posters, stills, ...)."""
+    if not str(url).lower().startswith(("http://", "https://")):
+        logger.warning("Could not fetch image: not an http(s) address")
+        return None
     try:
         with urllib.request.urlopen(url, timeout=timeout) as resp:
             return resp.read()

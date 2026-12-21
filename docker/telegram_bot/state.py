@@ -112,7 +112,7 @@ class Config:
     @property
     def max_results(self) -> int:
         try:
-            return int(self._get("max_results", "TG_MAX_RESULTS", "8"))
+            return min(max(int(self._get("max_results", "TG_MAX_RESULTS", "8")), 1), 90)
         except ValueError:
             return 8
 

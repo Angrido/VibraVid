@@ -205,3 +205,53 @@ def test_a_successful_cancel_forgets_the_download(monkeypatch):
     asyncio.run(handlers.on_cancel_download(event))
 
     assert "d1" not in state._pending and "Dune" in event.edits[-1]
+
+
+def _labels(buttons):
+    return [button.text for row in buttons for button in row]
+
+
+def test_every_season_of_a_long_series_can_be_picked(monkeypatch):
+    monkeypatch.setitem(state._REMOTE, "tok", [{"title": "Long", "site": "s", "type": "tv", "payload": {}}])
+    seasons = [{"number": number, "episodes": 10} for number in range(1, 41)]
+
+    async def gui_post(path, payload, timeout=120):
+        return {"seasons": seasons}
+
+    shown = []
+
+    async def show(event, item, caption, buttons=None):
+        shown.extend(buttons)
+
+    monkeypatch.setattr(handlers, "gui_post", gui_post)
+    monkeypatch.setattr(handlers, "_edit_or_upgrade_to_photo", show)
+
+    asyncio.run(handlers.on_remote_pick(_Event(b"g:tok:0")))
+
+    assert len(_labels(shown)) == 40 and max(map(len, shown)) <= 8
+
+
+def test_search_lists_max_results_titles_and_says_how_many_were_found(monkeypatch):
+    _gui_post_recorder(monkeypatch, {"results": [{"title": f"T{n}", "site": "s"} for n in range(10)]})
+    monkeypatch.setattr(type(state.cfg), "max_results", 3)
+    monkeypatch.setattr(state, "_site_opts", [{"value": "s", "label": "s"}])
+    edits = []
+
+    class Waiting:
+        async def edit(self, text, buttons=None, **kwargs):
+            edits.append((text, buttons))
+
+    async def send_message(*args, **kwargs):
+        return Waiting()
+
+    monkeypatch.setattr(state, "client", SimpleNamespace(send_message=send_message))
+
+    asyncio.run(common._do_scarica_search(_Event(), "dune"))
+
+    text, buttons = edits[-1]
+    assert len(buttons) == 3 and "first 3 of 10" in text
+
+
+def test_a_poster_that_is_not_a_web_address_is_not_sent():
+    assert common._poster_url({"payload": {"poster": "/config/login.toml"}}) is None
+    assert common._poster_url({"payload": {"poster": "https://img.example/p.jpg"}}) == "https://img.example/p.jpg"
