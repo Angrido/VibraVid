@@ -76,12 +76,16 @@ class DownloadResult(NamedTuple):
     def ok(self) -> bool:
         return self.path is not None and not self.stopped and not self.error
 
+    @property
+    def failed(self) -> bool:
+        return bool(self.error) or (self.stopped and not self.path)
+
     @classmethod
     def from_raw(cls, result: object) -> "DownloadResult":
         """Coerce a legacy return value (None, 2-tuple or 3-tuple) into a DownloadResult."""
         if isinstance(result, DownloadResult):
             return result
-        if result is None:
+        if result is None or result is False:
             return cls(None, True, "no result")
         if isinstance(result, tuple):
             path = result[0] if len(result) >= 1 else None
@@ -392,11 +396,13 @@ class BaseDownloader:
         """Terminal result when -sv/-sa/-ss with --skip-no-match matched no track, else ``None``."""
         if getattr(self.media_downloader, "no_match_skip", False):
             console.print("[yellow]Skipping — no track matched the requested video/audio/subtitle filter (-sv/-sa/-ss).")
+            download_tracker.discard(self.download_id)
             return DownloadResult(self.output_path, False, None)
         return None
 
     def _skip_download_result(self) -> "DownloadResult":
         """Result of the ``DOWNLOAD.skip_download`` switch (and of ``--export``): optional pause, then the (never downloaded) output path."""
+        download_tracker.discard(self.download_id)
         if DELAY_SS > 0 and context_tracker.capture_keys is None:
             what = "Exported" if context_tracker.export_file is not None else "Skipping download as per configuration"
             console.print(f"\n[yellow]{what} and sleeping {DELAY_SS} seconds...")

@@ -1936,6 +1936,7 @@ class Generic_Downloader(BaseDownloader):
 
         if self._no_match:
             console.print("[yellow]Skipping — no track matched the requested video/audio/subtitle filter (-sv/-sa/-ss).")
+            download_tracker.discard(self.download_id)
             return DownloadResult(self.output_path, False, None)
 
         self._active = [

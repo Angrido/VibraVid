@@ -21,7 +21,7 @@ def sleeps(monkeypatch):
 
 def test_export_waits_after_each_hls_dash_ism_episode(sleeps, monkeypatch):
     monkeypatch.setattr(context_tracker, "export_file", "out.json")
-    stub = SimpleNamespace(output_path="ep.mkv")
+    stub = SimpleNamespace(output_path="ep.mkv", download_id="d1")
     for _ in range(3):
         base.BaseDownloader._skip_download_result(stub)
     assert sleeps == [15, 15, 15]
@@ -40,5 +40,5 @@ def test_export_waits_after_each_mp4_episode(sleeps, monkeypatch):
 def test_remote_capture_never_waits(sleeps, monkeypatch):
     monkeypatch.setattr(context_tracker, "export_file", None)
     monkeypatch.setattr(context_tracker, "capture_keys", [])
-    base.BaseDownloader._skip_download_result(SimpleNamespace(output_path="ep.mkv"))
+    base.BaseDownloader._skip_download_result(SimpleNamespace(output_path="ep.mkv", download_id="d1"))
     assert sleeps == []
