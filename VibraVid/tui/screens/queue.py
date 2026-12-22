@@ -11,7 +11,7 @@ import subprocess
 import sys
 import threading
 
-from rich.markup import escape
+from rich.text import Text
 from textual import on, work
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical
@@ -28,6 +28,7 @@ from VibraVid.cli.command.queue import (
     _load_queue,
     _queue_dir,
     _QueueLock,
+    _record_child,
     _save_queue,
     clear,
     clear_completed,
@@ -35,19 +36,12 @@ from VibraVid.cli.command.queue import (
     queue_item_label,
     remove,
 )
+from VibraVid.tui.formatting import literal, queue_error
 from VibraVid.tui.i18n import t
 from VibraVid.tui.widgets.custom_footer import CustomFooter
 from VibraVid.tui.widgets.topbar import TopBar
 
 logger = logging.getLogger(__name__)
-
-
-def _queue_error(exc: BaseException) -> str:
-    """Reason for a failed queue operation. The CLI commands end with SystemExit (an item is running, the queue is
-    busy) after printing the reason to a terminal the TUI hides; caught as Exception only, it closed the TUI."""
-    if isinstance(exc, SystemExit):
-        return "an item is running or the queue is busy"
-    return str(exc)
 
 
 class EnqueueModal(ModalScreen[str | None]):
@@ -212,7 +206,7 @@ class QueueScreen(Screen):
                 item_id,
                 tag,
                 status_formatted,
-                argv_str[:70] + ("..." if len(argv_str) > 70 else ""),
+                Text(argv_str[:70] + ("..." if len(argv_str) > 70 else "")),
                 enqueued,
                 attempts,
                 key=item_id,
@@ -222,12 +216,12 @@ class QueueScreen(Screen):
             table.move_cursor(row=current_cursor)
 
         status_msg = (
-            f"Total: {len(loaded)} items  ·  "
-            f"[yellow]Pending: {counts.get('pending', 0)}[/yellow]  ·  "
-            f"[cyan]Running: {counts.get('running', 0)}[/cyan]  ·  "
-            f"[green]Done: {counts.get('done', 0)}[/green]  ·  "
-            f"[red]Failed: {counts.get('failed', 0)}[/red]  ·  "
-            f"[magenta]Interrupted: {counts.get('interrupted', 0)}[/magenta]"
+            f"{t('total_items', count=len(loaded))}  ·  "
+            f"[yellow]{t('state_pending')}: {counts.get('pending', 0)}[/yellow]  ·  "
+            f"[cyan]{t('state_running')}: {counts.get('running', 0)}[/cyan]  ·  "
+            f"[green]{t('state_completed')}: {counts.get('done', 0)}[/green]  ·  "
+            f"[red]{t('state_failed')}: {counts.get('failed', 0)}[/red]  ·  "
+            f"[magenta]{t('state_interrupted')}: {counts.get('interrupted', 0)}[/magenta]"
         )
         self.query_one("#queue-status-text", Static).update(status_msg)
 
@@ -244,17 +238,17 @@ class QueueScreen(Screen):
 
         item, path = self._loaded_items[table.cursor_row]
         lines = [
-            f"[bold cyan]Item ID:[/] {item.get('id', '?')}   [bold cyan]Queue File:[/] {os.path.basename(path)}",
-            f"[bold cyan]Status:[/] {item.get('status', '?')}   [bold cyan]Attempts:[/] {item.get('attempts', 0)}",
-            f"[bold cyan]Command:[/] {escape(equivalent_command_builder.format_command(item.get('argv', [])))}",
-            f"[bold cyan]Enqueued:[/] {item.get('enqueued_at', '-')}   [bold cyan]Started:[/] {item.get('started_at', '-')}   [bold cyan]Finished:[/] {item.get('finished_at', '-')}",
+            f"[bold cyan]{t('col_id')}:[/] {item.get('id', '?')}   [bold cyan]{t('col_queue_tag')}:[/] {os.path.basename(path)}",
+            f"[bold cyan]{t('col_status')}:[/] {item.get('status', '?')}   [bold cyan]{t('col_attempts')}:[/] {item.get('attempts', 0)}",
+            f"[bold cyan]{t('col_cmd_args')}:[/] {literal(equivalent_command_builder.format_command(item.get('argv', [])))}",
+            f"[bold cyan]{t('col_enqueued')}:[/] {item.get('enqueued_at', '-')}   [bold cyan]{t('started')}:[/] {item.get('started_at', '-')}   [bold cyan]{t('col_finished')}:[/] {item.get('finished_at', '-')}",
         ]
         if item.get("returncode") is not None:
-            lines.append(f"[bold cyan]Return Code:[/] {item.get('returncode')}")
+            lines.append(f"[bold cyan]{t('return_code')}:[/] {item.get('returncode')}")
         
         tail = self._log_tail(item.get("id", ""))
         if tail:
-            lines.append("[bold cyan]Log:[/] " + escape(tail[-1]))
+            lines.append("[bold cyan]Log:[/] " + literal(tail[-1]))
 
         detail_box.update("\n".join(lines))
 
@@ -296,7 +290,7 @@ class QueueScreen(Screen):
             return
         self._is_worker_running = True
         self.query_one("#run-queue-btn", Button).disabled = True
-        self.app.notify("Starting background queue worker...", severity="information")
+        self.app.notify(t("queue_worker_starting"), severity="information")
         self._run_queue_worker()
 
     def _ui(self, fn, *args, **kwargs) -> None:
@@ -354,6 +348,7 @@ class QueueScreen(Screen):
                             env={**os.environ, "PYTHONIOENCODING": "utf-8"},
                             start_new_session=sys.platform != "win32",  # its own process group, see _kill_child
                         )
+                        _record_child(path, item["id"], self._proc.pid)
                         if self._stop.is_set():  # left the screen between spawn and now
                             self._kill_child()
                         rc = self._proc.wait()
@@ -379,10 +374,10 @@ class QueueScreen(Screen):
         if self._stop.is_set():
             return
         if error:
-            self._ui(self.app.notify, f"Queue runner stopped: {error}", severity="error")
+            self._ui(self.app.notify, t("queue_runner_stopped", error=error), severity="error")
             self._ui(self._refresh_queue)
             return
-        msg = f"Queue runner finished: {processed} job(s) processed." if processed > 0 else "Queue runner finished: no pending jobs."
+        msg = t("queue_runner_finished", count=processed) if processed > 0 else t("queue_runner_empty")
         self._ui(self.app.notify, msg, severity="information")
         self._ui(self._refresh_queue)
 
@@ -398,9 +393,9 @@ class QueueScreen(Screen):
 
         try:
             remove(item_id)
-            self.app.notify(f"Removed item '{item_id}'", severity="information")
+            self.app.notify(t("queue_item_removed", id=item_id), severity="information")
         except (Exception, SystemExit) as e:
-            self.app.notify(f"Could not remove item: {_queue_error(e)}", severity="error")
+            self.app.notify(queue_error(e), severity="error")
         self._refresh_queue()
 
     @on(Button.Pressed, "#retry-btn")
@@ -423,27 +418,27 @@ class QueueScreen(Screen):
                         it["returncode"] = None
                         break
                 _save_queue(path, data)
-            self.app.notify(f"Reset item '{item_id}' to pending", severity="information")
+            self.app.notify(t("queue_item_reset", id=item_id), severity="information")
         except (Exception, SystemExit) as e:
-            self.app.notify(f"Could not retry item: {_queue_error(e)}", severity="error")
+            self.app.notify(queue_error(e), severity="error")
         self._refresh_queue()
 
     @on(Button.Pressed, "#clear-queue-btn")
     def _on_clear_queue(self) -> None:
         try:
             clear()
-            self.app.notify("Cleared all queues", severity="information")
+            self.app.notify(t("queues_cleared"), severity="information")
         except (Exception, SystemExit) as e:
-            self.app.notify(f"Could not clear queue: {_queue_error(e)}", severity="error")
+            self.app.notify(queue_error(e), severity="error")
         self._refresh_queue()
 
     @on(Button.Pressed, "#queue-btn-clear")
     def _on_clear_completed(self) -> None:
         try:
             removed = clear_completed()
-            self.app.notify(f"Removed {removed} completed item(s)", severity="information")
+            self.app.notify(t("queue_completed_removed", count=removed), severity="information")
         except (Exception, SystemExit) as e:
-            self.app.notify(f"Could not clear completed items: {_queue_error(e)}", severity="error")
+            self.app.notify(queue_error(e), severity="error")
         self._refresh_queue()
 
     @on(Button.Pressed, "#add-command-btn")
@@ -456,13 +451,13 @@ class QueueScreen(Screen):
         try:
             argv = shlex.split(raw_cmd)
         except Exception as e:
-            self.app.notify(f"Invalid command string: {e}", severity="error")
+            self.app.notify(t("invalid_command", error=e), severity="error")
             return
 
         try:
             item = enqueue_argv(argv)
-            self.app.notify(f"Enqueued job {item['id']}", severity="information")
+            self.app.notify(t("job_enqueued", id=item["id"]), severity="information")
         except (Exception, SystemExit) as e:
-            self.app.notify(f"Enqueue failed: {_queue_error(e)}", severity="error")
+            self.app.notify(queue_error(e), severity="error")
 
         self._refresh_queue()

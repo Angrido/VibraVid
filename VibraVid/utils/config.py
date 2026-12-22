@@ -33,8 +33,8 @@ DOMAINS_FILENAME = "domains.json"
 DOMAIN_OVERRIDES_FILENAME = "domain_overrides.json"
 GITHUB_DOMAINS_PATH = ".github/script/domains.json"
 
-CONFIG_DOWNLOAD_URL = "https://raw.githubusercontent.com/AstraeLabs/VibraVid/refs/heads/main/Conf/config.toml"
-CONFIG_LOGIN_DOWNLOAD_URL = "https://raw.githubusercontent.com/AstraeLabs/VibraVid/refs/heads/main/Conf/login.toml"
+CONFIG_DOWNLOAD_URL = "https://raw.githubusercontent.com/Angrido/VibraVid/refs/heads/main/Conf/config.toml"
+CONFIG_LOGIN_DOWNLOAD_URL = "https://raw.githubusercontent.com/Angrido/VibraVid/refs/heads/main/Conf/login.toml"
 DOMAIN_REFRESH_INTERVAL_SECONDS = 1800
 
 
@@ -421,6 +421,8 @@ class ConfigAccessor:
 
 
 class ConfigManager:
+    _domain_refresh_started = False
+
     def __init__(self) -> None:
         """Initialize the ConfigManager with caching."""
         self.base_path = None
@@ -582,14 +584,16 @@ class ConfigManager:
             raise FileNotFoundError(message) from e
 
     @staticmethod
-    def _write_toml(path: str, text: str) -> None:
+    def _write_toml(path: str, text: str, mode: int | None = None) -> None:
         """Replace *path* atomically, so a failure while writing never leaves a truncated config behind."""
         directory = os.path.dirname(os.path.abspath(path))
         fd, tmp_path = tempfile.mkstemp(prefix=os.path.basename(path) + ".", suffix=".tmp", dir=directory)
         try:
             with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
                 f.write(text)
-            if os.path.exists(path):
+            if mode is not None:
+                os.chmod(tmp_path, mode)
+            elif os.path.exists(path):
                 shutil.copymode(path, tmp_path)
             os.replace(tmp_path, path)
         except BaseException:
@@ -724,9 +728,10 @@ class ConfigManager:
 
     def _start_domain_refresh_loop(self) -> None:
         """Start a background thread that re-fetches domains.json every DOMAIN_REFRESH_INTERVAL_SECONDS."""
-        if not self.fetch_domain_online:
+        if not self.fetch_domain_online or self._domain_refresh_started:
             return
 
+        self._domain_refresh_started = True
         thread = threading.Thread(
             target=self._domain_refresh_worker,
             name="domain-refresh",
@@ -737,6 +742,8 @@ class ConfigManager:
     def _domain_refresh_worker(self) -> None:
         while True:
             time.sleep(DOMAIN_REFRESH_INTERVAL_SECONDS)
+            if not self.fetch_domain_online:
+                continue
             try:
                 data = _startup_prefetch._fetch_domains()
                 self._set_domains(data)
@@ -821,8 +828,7 @@ class ConfigManager:
     def _save_domains_to_appropriate_location(self) -> None:
         """Save domains to the conf directory."""
         try:
-            with open(self.domains_path, "w", encoding="utf-8") as f:
-                json.dump(self._domains_raw, f, indent=4, ensure_ascii=False)
+            self._write_toml(self.domains_path, json.dumps(self._domains_raw, indent=4, ensure_ascii=False))
         except Exception as save_error:
             console.print(f"[red]Could not save domains to file: {str(save_error)}")
 

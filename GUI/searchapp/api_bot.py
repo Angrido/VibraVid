@@ -1,6 +1,5 @@
 # 26.07.26
 
-import hmac
 import json
 import logging
 import os
@@ -29,7 +28,6 @@ from .views import (
 )
 
 log = logging.getLogger("searchapp.api_bot")
-BOT_TOKEN_HEADER = "X-VibraVid-Token"
 
 
 def _bot_secret() -> str:
@@ -40,16 +38,14 @@ def require_bot_secret(view):
     """Rejects the call if the shared secret is missing — but only if one is set."""
     @wraps(view)
     def _guard(request: HttpRequest, *args, **kwargs):
-        expected = _bot_secret()
-        if not expected:
+        if not _bot_secret():
             # The views are csrf_exempt: with no secret, refuse what another site could forge (start or cancel downloads).
             if security.could_be_forged_by_another_site(request):
                 log.warning("[bot] chiamata rifiutata su %s: richiesta da un altro sito o non JSON", request.path)
                 return JsonResponse({"error": "request not allowed"}, status=403)
             return view(request, *args, **kwargs)
 
-        given = request.headers.get(BOT_TOKEN_HEADER, "")
-        if not (given and hmac.compare_digest(given, expected)):
+        if not security.bot_token_valid(request):
             log.warning("[bot] chiamata rifiutata su %s: token assente o errato", request.path)
             return JsonResponse({"error": "invalid token"}, status=403)
         return view(request, *args, **kwargs)

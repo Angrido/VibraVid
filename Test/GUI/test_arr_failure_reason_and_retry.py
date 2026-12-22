@@ -95,6 +95,14 @@ def test_a_download_left_running_by_a_restart_is_reported_as_interrupted():
     assert ArrMediaRequest.objects.get().failure_reason == "The download was interrupted before it finished."
 
 
+def test_a_request_queued_but_never_started_before_a_restart_can_be_retried():
+    _request("radarr_31", ArrMediaRequest.Status.PENDING, closed=False)
+
+    assert arr_service._reconcile_orphaned_downloads(older_than_seconds=7200) == 0
+    assert arr_service._reconcile_orphaned_downloads() == 1
+    assert arr_service._enqueue_if_new(MOVIE, "polling")
+
+
 def test_a_long_download_still_running_in_this_process_is_not_reported_as_interrupted():
     entry = _request("radarr_31", ArrMediaRequest.Status.DOWNLOADING, closed=False)
     arr_service._mark_downloading(MOVIE)

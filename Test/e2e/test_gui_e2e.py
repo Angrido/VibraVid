@@ -114,13 +114,13 @@ def test_series_page_counts_selected_episodes_and_shows_the_season_tray(page, si
     page.locator("#cn-results .cn-tile").nth(1).get_by_role("button", name="Episodes").click()
 
     expect(page.get_by_role("heading", level=1, name="Glass Orchard")).to_be_visible()
-    expect(page.get_by_role("tab")).to_have_count(2)
+    expect(page.locator("#cn-seasons-list").get_by_role("button")).to_have_count(2)
     episodes = page.locator('.cn-spanel[data-season="1"] .cn-ep')
     episodes.nth(0).click()
     episodes.nth(1).click()
     expect(page.locator("#cn-go-1")).to_have_text("Download 2 episodes")
 
-    page.get_by_role("tab", name=re.compile("Season 2")).click()
+    page.get_by_role("button", name=re.compile("Season 2")).click()
     expect(page.locator('.cn-spanel[data-season="2"]')).to_be_visible()
     page.get_by_role("checkbox", name="Select season 2 for a batch download").check()
     expect(page.locator("#cn-tray")).to_have_class(re.compile("is-show"))
@@ -414,3 +414,58 @@ def test_italian_interface_translates_the_new_shell(open_context, live_url, devi
     expect(page.get_by_role("navigation", name="Sezioni")).to_be_visible()
     if device == "mobile":
         expect(page.get_by_role("button", name="Altro")).to_be_visible()
+
+
+def test_link_buttons_keep_the_button_text_colour(page):
+    page.goto("/arr/")
+    colours = page.locator("a.cn-cta").first.evaluate("""link => {
+        const button = document.createElement("button");
+        button.className = link.className;
+        link.after(button);
+        return [getComputedStyle(link).color, getComputedStyle(button).color];
+    }""")
+    assert colours[0] == colours[1]
+
+
+def test_search_heading_does_not_touch_the_search_field(page):
+    page.goto("/")
+    heading = page.get_by_role("heading", level=1).bounding_box()
+    field = page.locator(".cn-seek").bounding_box()
+    assert field["y"] - (heading["y"] + heading["height"]) >= 12
+
+
+def test_tool_status_stays_inside_the_binaries_list(page):
+    page.route("**/api/dependencies/", lambda route: route.fulfill(json={"dependencies": [
+        {"name": "Velora", "version": "2.2.0", "path": "/home/someone/" + "very-long-folder/" * 12, "required": True, "found": True},
+    ]}))
+    page.goto("/settings/#plug")
+    badge = page.locator("#cn-deps .cn-st")
+    expect(badge).to_be_visible()
+    inner, outer = badge.bounding_box(), page.locator("#cn-deps").bounding_box()
+    assert inner["x"] + inner["width"] <= outer["x"] + outer["width"]
+
+
+def test_season_checkbox_sits_beside_its_button_and_batch_download_asks_first(page, site_name):
+    open_series(page, site_name)
+    assert page.locator("button input").count() == 0
+    page.get_by_role("checkbox", name="Select season 2 for a batch download").check()
+    expect(page.locator('.cn-spanel[data-season="1"]')).to_be_visible()
+    page.locator("#cn-seasons-btn").click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_contain_text("Download seasons 2?")
+    dialog.get_by_role("button", name="Cancel").click()
+    expect(dialog).to_have_count(0)
+    expect(page.locator("#cn-seasons-input")).to_have_value("")
+
+
+def test_download_all_is_posted_only_after_the_confirmation(page, site_name):
+    open_series(page, site_name)
+    posted = []
+    page.route("**/series-detail/**", lambda route: (posted.append(route.request.post_data), route.fulfill(body="ok"))
+               if route.request.method == "POST" else route.continue_())
+    page.locator("#cn-all").click()
+    expect(page.get_by_role("dialog")).to_be_visible()
+    assert posted == []
+    page.get_by_role("dialog").get_by_role("button", name="Download all").click()
+    page.wait_for_function("document.body.textContent.trim() === 'ok'")
+    assert len(posted) == 1 and "full_series" in posted[0]

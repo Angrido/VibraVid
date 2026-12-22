@@ -6,16 +6,23 @@
 import logging
 import time
 from difflib import SequenceMatcher
+from functools import lru_cache
 from typing import Any, NamedTuple
 
 from textual import events, on
 from textual.app import ComposeResult
 from textual.binding import Binding
+from textual.content import Content
 from textual.message import Message
 from textual.widget import Widget
 from textual.widgets import Input, ListItem, ListView, Static
 
 logger = logging.getLogger(__name__)
+
+
+@lru_cache(maxsize=2048)
+def _plain_label(label: str) -> str:
+    return Content.from_markup(label).plain.lower()
 
 
 class FuzzyItem(NamedTuple):
@@ -184,7 +191,7 @@ class FuzzyList(Widget):
 
         scored = []
         for it in self._items:
-            label = it.label.lower()
+            label = _plain_label(it.label)
             if query in label:
                 score = 1.0 + len(query) / max(len(label), 1)
             else:

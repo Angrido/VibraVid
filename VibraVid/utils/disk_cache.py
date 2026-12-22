@@ -76,8 +76,7 @@ def save(service: str, name: str, data, ttl: float | None = None) -> None:
     with _lock_for(path):
         try:
             os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w", encoding="utf-8") as fh:
-                json.dump(data, fh)
+            config_manager._write_toml(path, json.dumps(data), mode=0o600)
         except Exception as e:
             logger.warning(f"[disk_cache] could not persist {service}/{name}: {e}")
 

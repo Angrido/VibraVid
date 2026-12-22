@@ -75,25 +75,24 @@
 		        aria-label="Scroll {% if series.is_album %}discs{% else %}seasons{% endif %} left" aria-controls="cn-seasons-list">
 			<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="m15 6-6 6 6 6"/></svg>
 		</button>
-		<div class="cn-ssel" id="cn-seasons-list" role="tablist" aria-label="{% if series.is_album %}Discs{% else %}Seasons{% endif %}">
+		<div class="cn-ssel" id="cn-seasons-list" role="group" aria-label="{% if series.is_album %}Discs{% else %}Seasons{% endif %}">
 			{% for season in seasons %}
-				<button type="button" class="cn-stab{% if forloop.first %} is-active{% endif %}"
-				        data-season="{{ season.number }}" data-image="{{ season.image|default:'' }}" role="tab"
-				        aria-selected="{% if forloop.first %}true{% else %}false{% endif %}">
-					<span class="cn-stab-pick">
+				<div class="cn-stab{% if forloop.first %} is-active{% endif %}"
+				     data-season="{{ season.number }}" data-image="{{ season.image|default:'' }}">
+					<label class="cn-stab-pick">
 						<input type="checkbox" class="cn-season-pick" value="{{ season.number }}"
 						       aria-label="Select {% if series.is_album %}disc{% else %}season{% endif %} {{ season.number }} for a batch download">
-					</span>
-					<span class="cn-stab-txt">
-						<span class="cn-stab-t">
+					</label>
+					<button type="button" class="cn-stab-btn" aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}">
+						<span class="cn-stab-t"{% if series.is_album %} data-no-tr{% endif %}>
 							{% if series.is_album %}{{ season.name|default:season.number }}{% else %}Season {{ season.number }}{% endif %}
 						</span>
 						<span class="cn-stab-s">
 							<span data-language-count="{{ season.number }}">{{ season.episode_count }}</span> {% if series.is_album %}track{{ season.episode_count|pluralize }}{% else %}ep{{ season.episode_count|pluralize }}{% endif %}
 							{% if season.owned_count %} · {{ season.owned_count }}/{{ season.episode_count }}{% endif %}
 						</span>
-					</span>
-				</button>
+					</button>
+				</div>
 			{% endfor %}
 		</div>
 		<button type="button" class="cn-ssel-arrow" id="cn-seasons-next" hidden disabled
@@ -120,7 +119,7 @@
 		<section class="cn-spanel" data-season="{{ season.number }}" {% if not forloop.first %}hidden{% endif %}>
 			<div class="cn-season-hd">
 				<span>
-					<span class="cn-t">
+					<span class="cn-season-t"{% if series.is_album %} data-no-tr{% endif %}>
 						{% if series.is_album %}{{ season.name|default:season.number }}{% else %}Season {{ season.number }}{% endif %}
 					</span>
 					<span class="cn-s">
@@ -198,7 +197,7 @@
 									{% if series.is_album %}{{ episode.number }}.{% else %}Episode {{ episode.number }}{% endif %}
 									{% if episode.language_list %}<span title="Available provider catalogs"> · Catalog: {% for lang in episode.language_list %}{{ lang|upper }}{% if not forloop.last %}/{% endif %}{% endfor %}</span>{% endif %}
 								</span>
-								{% if episode.name %}<span class="cn-ep-name">{{ episode.name }}</span>{% endif %}
+								{% if episode.name %}<span class="cn-ep-name" data-no-tr>{{ episode.name }}</span>{% endif %}
 								<span class="cn-ep-desc" hidden></span>
 							</span>
 						</label>
@@ -249,7 +248,6 @@
 	}
 
 	seasonPicks.forEach(function (c) {
-		c.addEventListener("click", function (e) { e.stopPropagation(); });
 		c.addEventListener("change", refreshTray);
 	});
 
@@ -257,16 +255,23 @@
 		seasonsBtn.addEventListener("click", function () {
 			var chosen = refreshTray();
 			if (!chosen.length) return;
-			if (!confirm(t("Download seasons {list}?").replace("{list}", chosen.join(", ")))) return;
-			el("cn-seasons-input").value = chosen.join(",");
-			el("cn-seasons-form").requestSubmit();
+			CN.confirm({
+				title: t("Download seasons {list}?").replace("{list}", chosen.join(", ")),
+				confirm: "Download", primary: true
+			}).then(function (ok) {
+				if (!ok) return;
+				el("cn-seasons-input").value = chosen.join(",");
+				el("cn-seasons-form").requestSubmit();
+			});
 		});
 	}
 
 	var allBtn = el("cn-all");
 	if (allBtn) {
 		allBtn.addEventListener("click", function (e) {
-			if (!confirm("Download ALL seasons? This can take a while.")) e.preventDefault();
+			e.preventDefault();
+			CN.confirm({ title: "Download ALL seasons? This can take a while.", confirm: "Download all", primary: true })
+				.then(function (ok) { if (ok) allBtn.form.requestSubmit(allBtn); });
 		});
 	}
 
@@ -318,7 +323,7 @@
 		tabs.forEach(function (t) {
 			var active = t.dataset.season === String(number);
 			t.classList.toggle("is-active", active);
-			t.setAttribute("aria-selected", active ? "true" : "false");
+			t.querySelector(".cn-stab-btn").setAttribute("aria-pressed", String(active));
 			if (active) activeTab = t;
 		});
 		panels.forEach(function (p) {
@@ -336,7 +341,7 @@
 	}
 
 	tabs.forEach(function (t) {
-		t.addEventListener("click", function () { activateSeason(this.dataset.season); });
+		t.querySelector(".cn-stab-btn").addEventListener("click", function () { activateSeason(t.dataset.season); });
 	});
 
 	function compress(values) {

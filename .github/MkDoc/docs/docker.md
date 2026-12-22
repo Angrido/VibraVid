@@ -83,6 +83,7 @@ environment:
   ALLOWED_HOSTS: "streaming.example.local,localhost,127.0.0.1,192.168.1.50"
   CSRF_TRUSTED_ORIGINS: "https://streaming.example.local"
   USE_X_FORWARDED_HOST: "true"
+  TRUST_X_FORWARDED_FOR: "true"
   SECURE_PROXY_SSL_HEADER_ENABLED: "true"
   CSRF_COOKIE_SECURE: "true"
   SESSION_COOKIE_SECURE: "true"
@@ -153,7 +154,7 @@ volumes:
   - /var/run/docker.sock:/var/run/docker.sock
 ```
 
-With the socket mounted, **Update now** drives the host Docker daemon directly: it launches a short-lived helper container that runs `docker compose pull && docker compose up -d`, pulling the published image (`ghcr.io/astraelabs/vibravid:latest`) and recreating the container. No host-side script is required.
+With the socket mounted, **Update now** drives the host Docker daemon directly: it launches a short-lived helper container that runs `docker compose pull && docker compose up -d`, pulling the published image (`ghcr.io/angrido/vibravid:latest`) and recreating the container. No host-side script is required.
 
 !!! warning "Security note"
     Mounting the Docker socket grants the container control of the host Docker daemon (root on

@@ -158,8 +158,11 @@
     if (scanning) scanPoll.later(3000);
     document.querySelectorAll("[data-confirm-remove]").forEach(form => {
         form.addEventListener("submit", event => {
-            const name = form.closest(".cn-watch").querySelector(".cn-t").textContent.trim();
-            if (!window.confirm(t("Remove from your watchlist?") + "\n\n" + name)) event.preventDefault();
+            event.preventDefault();
+            CN.confirm({
+                title: "Remove from your watchlist?", confirm: "Remove",
+                detail: form.closest(".cn-watch").querySelector(".cn-t").textContent.trim()
+            }).then(ok => { if (ok) form.submit(); });
         });
     });
 })();

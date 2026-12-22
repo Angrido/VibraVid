@@ -71,7 +71,7 @@ def test_queue_screen_enqueues_a_typed_command():
 
     (item,) = _items()
     _assert_pending_item(item, ["--down", "http://x/a b.m3u8", "--type", "hls"])
-    assert screen.app.messages[0][0].startswith("Enqueued job")
+    assert screen.app.messages[0] == (queue_screen.t("job_enqueued", id=item["id"]), "information")
 
 
 def test_queue_screen_ignores_empty_and_invalid_commands():
@@ -132,7 +132,7 @@ def test_search_batch_enqueue_without_selection_writes_nothing():
 
 
 def _detail_screen(is_single=True, selections=None):
-    return SimpleNamespace(
+    screen = SimpleNamespace(
         app=_Notifier(),
         _item=SimpleNamespace(name="Great Series"),
         _site="mysite",
@@ -141,6 +141,8 @@ def _detail_screen(is_single=True, selections=None):
         _seasons=[1, 2],
         _season_episode_count=lambda season: 10,
     )
+    screen._selected_runs = lambda: detail_module.TitleDetailScreen._selected_runs(screen)
+    return screen
 
 
 def test_detail_queue_button_enqueues_the_single_item():
@@ -158,6 +160,35 @@ def test_detail_queue_button_requires_an_episode_selection_for_series():
 
     assert _items() == []
     assert screen.app.messages[0][1] == "warning"
+
+
+def test_detail_queue_button_queues_only_the_picked_episodes_of_each_season():
+    screen = _detail_screen(is_single=False, selections={2: {4}, 1: {1, 2}})
+    detail_module.TitleDetailScreen._on_queue(screen)
+
+    argvs = [item["argv"] for item in _items()]
+    assert [(argv[argv.index("--season") + 1], argv[argv.index("--episode") + 1]) for argv in argvs] == [("1", "1-2"), ("2", "4")]
+
+
+def test_detail_queue_button_uses_one_job_for_whole_seasons():
+    whole = set(range(1, 11))
+    screen = _detail_screen(is_single=False, selections={1: whole, 2: whole})
+    detail_module.TitleDetailScreen._on_queue(screen)
+
+    (item,) = _items()
+    argv = item["argv"]
+    assert argv[argv.index("--season") + 1] == "*" and argv[argv.index("--episode") + 1] == "*"
+
+
+def test_detail_queue_button_survives_a_busy_queue(monkeypatch):
+    def busy(argv_list):
+        raise SystemExit(1)
+
+    monkeypatch.setattr(queue_module, "enqueue_many", busy)
+    screen = _detail_screen(is_single=True)
+    detail_module.TitleDetailScreen._on_queue(screen)
+
+    assert screen.app.messages[0][1] == "error"
 
 
 def test_every_site_shares_the_module_level_process_tag():

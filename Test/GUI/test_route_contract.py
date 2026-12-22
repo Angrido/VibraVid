@@ -188,3 +188,17 @@ def test_resolve_tmdb_posters_with_no_items_is_a_noop(client):
 def test_invalid_form_posts_are_redirected_not_crashed(client):
     assert _post_json(client, "/download/", {}).status_code == 302
     assert _post_json(client, "/watchlist/add/", {}).status_code == 302
+
+
+def test_a_zip_that_unpacks_to_a_huge_size_is_refused_before_extraction(client, monkeypatch):
+    from searchapp.views import settings_view
+
+    monkeypatch.setenv("VIBRAVID_ALLOW_SERVICE_UPLOAD", "1")
+    monkeypatch.setattr(settings_view, "MAX_SERVICE_UNPACKED_BYTES", 1000)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("service/__init__.py", "x" * 1001)
+
+    response = client.post("/api/upload-service/", {"service_zip": SimpleUploadedFile("service.zip", buffer.getvalue())})
+
+    assert response.status_code == 413

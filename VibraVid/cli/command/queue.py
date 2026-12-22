@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 from rich.console import Console
+from rich.markup import escape
 from rich.prompt import Prompt
 
 from VibraVid.core.ui.tracker import context_tracker
@@ -67,11 +68,24 @@ def add_queue_arguments(parser) -> None:
     group.add_argument("--queue-select", dest="queue_select", action="store_true", help="Show a numbered list of existing queues (like --queue-list) and prompt for which ONE to run — then downloads every item in that queue that is not already done.")
 
 
+def _release_abandoned_items(items: list) -> None:
+    for item in items:
+        if item.get("status") != "running":
+            continue
+        runner_pid = item.get("runner_pid")
+        if not runner_pid or runner_pid == os.getpid() or _pid_alive(runner_pid):
+            continue
+        child_pid = item.get("child_pid")
+        if not child_pid or not _pid_alive(child_pid):
+            item["status"] = "interrupted"
+
+
 def _load_queue(path: str) -> dict:
     try:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
         if isinstance(data, dict) and isinstance(data.get("items"), list):
+            _release_abandoned_items(data["items"])
             return data
         raise ValueError("no item list")
     except FileNotFoundError:
@@ -94,11 +108,30 @@ def _save_queue(path: str, data: dict) -> None:
     os.replace(tmp_path, path)
 
 
+def _windows_pid_alive(pid: int) -> bool:
+    import ctypes
+    from ctypes import wintypes
+
+    synchronize, error_invalid_parameter, wait_timeout = 0x00100000, 87, 0x102
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel32.WaitForSingleObject.restype = wintypes.DWORD
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    handle = kernel32.OpenProcess(synchronize, False, pid)
+    if not handle:
+        return ctypes.get_last_error() != error_invalid_parameter
+    try:
+        return kernel32.WaitForSingleObject(handle, 0) == wait_timeout
+    finally:
+        kernel32.CloseHandle(handle)
+
+
 def _pid_alive(pid: int) -> bool:
     try:
         if sys.platform == "win32":
-            result = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True, timeout=5)
-            return str(pid) in result.stdout
+            return _windows_pid_alive(pid)
         os.kill(pid, 0)
         return True
     except ProcessLookupError:
@@ -380,7 +413,7 @@ def _list_queue_detail(tag: str) -> None:
     for item in all_items:
         color = _STATUS_COLOR.get(item.get("status"), "white")
         tag_label = f" [magenta][{item['tag']}][/magenta]" if item.get("tag") else ""
-        console.print(f"[{color}]{item.get('status', '?'):<11}[/{color}] [cyan]{item['id']}[/cyan]{tag_label}  {' '.join(item.get('argv', []))}")
+        console.print(f"[{color}]{item.get('status', '?'):<11}[/{color}] [cyan]{item['id']}[/cyan]{tag_label}  {escape(' '.join(item.get('argv', [])))}")
         meta = []
         if item.get("enqueued_at"):
             meta.append(f"enqueued {item['enqueued_at']}")
@@ -514,6 +547,8 @@ def _claim_next_in(path: str, id_set: set | None) -> dict | None:
                 continue
 
             it["status"] = "running"
+            it["runner_pid"] = os.getpid()
+            it["child_pid"] = None
             it["started_at"] = _now_iso()
             it["attempts"] = it.get("attempts", 0) + 1
             _save_queue(path, data)
@@ -528,6 +563,21 @@ def _claim_next_any(paths: list, id_set: set | None) -> tuple:
         if item is not None:
             return item, path
     return None, None
+
+
+def _record_child(path: str, item_id: str, child_pid: int) -> None:
+    lock = _QueueLock(path)
+    if not lock.acquire():
+        logger.warning(f"[queue] could not record the process of item {item_id}: queue is busy")
+        return
+    try:
+        data = _load_queue(path)
+        for item in data["items"]:
+            if item["id"] == item_id:
+                item["child_pid"] = child_pid
+        _save_queue(path, data)
+    finally:
+        lock.release()
 
 
 def _finish_item(path: str, item_id: str, status: str, rc: int | None) -> None:
@@ -562,11 +612,12 @@ def run_queue(tag: str | None = None, ids: list | None = None) -> None:
             break
 
         processed += 1
-        console.print(f"\n[cyan]> [{processed}] {item['id']}[/cyan]: {' '.join(item['argv'])}")
+        console.print(f"\n[cyan]> [{processed}] {item['id']}[/cyan]: {escape(' '.join(item['argv']))}")
 
         cmd = _child_command(item["argv"])
         proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL)
         try:
+            _record_child(path, item["id"], proc.pid)
             rc = proc.wait()
         except KeyboardInterrupt:
             # Ctrl+C reaches the child too (shared console) — let it finish its own

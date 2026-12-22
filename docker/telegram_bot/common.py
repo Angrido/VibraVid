@@ -183,7 +183,8 @@ def _cb_parts(event) -> list[str]:
 def _poster_url(item: dict) -> str | None:
     """Poster/thumbnail URL from a search result's payload (TMDB or site-provided), if any."""
     poster = (item.get("payload") or {}).get("poster")
-    if not poster or urllib.parse.urlparse(poster).hostname == "via.placeholder.com":
+    parsed = urllib.parse.urlparse(str(poster or ""))
+    if parsed.scheme not in ("http", "https") or parsed.hostname == "via.placeholder.com":
         return None
     return poster
 
@@ -282,7 +283,8 @@ async def _do_scarica_search(event, query: str) -> None:
     if resp.get("error"):
         await waiting.edit(f"❌ VibraVid: {_esc(resp['error'])}", parse_mode="html")
         return
-    results = (resp.get("results") or [])[:12]
+    found = resp.get("results") or []
+    results = found[:state.cfg.max_results]
     failed = resp.get("failed") or []
     note = f"\n<i>(no response from: {_esc(', '.join(failed))})</i>" if failed else ""
     if not results:
@@ -300,6 +302,8 @@ async def _do_scarica_search(event, query: str) -> None:
         label = f"{_remote_icon(r)} {r.get('title', '?')}{year} · {_type_label(r)} · {r.get('site', '?')}"
         buttons.append([Button.inline(label[:60], f"g:{token}:{i}")])
 
+    if len(found) > len(results):
+        note += f"\n<i>Showing the first {len(results)} of {len(found)}: add words to the search to narrow it down.</i>"
     header = f"🔎 Results for <b>{_esc(query)}</b> on {_esc(scope)}:{note}"
     await waiting.edit(header, buttons=buttons, parse_mode="html")
 

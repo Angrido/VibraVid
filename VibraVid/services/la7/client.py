@@ -248,7 +248,7 @@ def _pick_fallback_sources(sources: list[dict], html: str) -> dict[str, str | No
 
     constructed_dash = _extract_dash_url(html)
 
-    mp4_url = max(mp4_sources, key=len, default=None)["url"] if mp4_sources else None
+    mp4_url = max((source["url"] for source in mp4_sources), key=len, default=None)
     hls_url = hls_sources[0]["url"] if hls_sources else None
     dash_url = dash_sources[0]["url"] if dash_sources else None
 

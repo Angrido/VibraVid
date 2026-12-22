@@ -105,6 +105,10 @@ def _error(message: str, status: int, **extra) -> JsonResponse:
     return JsonResponse({"error": message, "status": status, **extra}, status=status)
 
 
+def _server_error(exc: Exception, status: int, **extra) -> JsonResponse:
+    return _error(f"server error ({type(exc).__name__}), see the server log", status, **extra)
+
+
 def _identity_fields(identity: Identity | None, site: str | None = None) -> dict:
     """What a response tells the client about its credentials."""
     if identity is None:
@@ -284,7 +288,7 @@ def remote_search(request: HttpRequest) -> JsonResponse:
         return _error(str(exc), exc.status or 500, **_identity_fields(identity, site))
     except Exception as exc:  # noqa: BLE001 - resilience boundary
         log.exception("[remote] search failed on %s", site)
-        return _error(str(exc), 500, **_identity_fields(identity, site))
+        return _server_error(exc, 500, **_identity_fields(identity, site))
     return JsonResponse({"results": results, **_identity_fields(identity, site)})
 
 
@@ -322,7 +326,7 @@ def remote_seasons(request: HttpRequest) -> JsonResponse:
         return _error(str(exc), exc.status or 500, **_identity_fields(identity, site))
     except Exception as exc:  # noqa: BLE001 - resilience boundary
         log.exception("[remote] seasons failed on %s", site)
-        return _error(str(exc), 500, **_identity_fields(identity, site))
+        return _server_error(exc, 500, **_identity_fields(identity, site))
     return JsonResponse({"seasons": out, **_identity_fields(identity, site)})
 
 
@@ -357,7 +361,7 @@ def remote_resolve(request: HttpRequest) -> JsonResponse:
         return _error(str(exc), exc.status or 500, **_identity_fields(identity, site))
     except Exception as exc:  # noqa: BLE001 - resilience boundary
         log.exception("[remote] resolve failed on %s", site)
-        return _error(str(exc), 500, **_identity_fields(identity, site))
+        return _server_error(exc, 500, **_identity_fields(identity, site))
 
     log.info("[remote] %s resolved %d item(s) on %s (session %s...)", user.username, len(items), site, session.id[:6])
     return JsonResponse({"session_id": session.id, "items": [i.to_wire() for i in items], **_identity_fields(identity, site)})
@@ -393,7 +397,7 @@ def remote_license(request: HttpRequest, session_id: str) -> JsonResponse:
         return _error("challenge is not valid base64", 400)
     except Exception as exc:  # noqa: BLE001 - resilience boundary
         log.exception("[remote] license relay failed")
-        return _error(str(exc), 502)
+        return _server_error(exc, 502)
 
     fields = _identity_fields(session.identity)
     if isinstance(result, bytes):
@@ -415,7 +419,7 @@ def remote_keys(request: HttpRequest, session_id: str) -> JsonResponse:
         return _error(str(exc), exc.status or 500)
     except Exception as exc:  # noqa: BLE001 - resilience boundary
         log.exception("[remote] server-cdm key fetch failed")
-        return _error(str(exc), 500)
+        return _server_error(exc, 500)
     log.info("[remote] %s fetched %d key(s) with the server CDM", user.username, len(keys))
     return JsonResponse({"keys": keys, **_identity_fields(session.identity)})
 
@@ -431,7 +435,7 @@ def remote_refresh(request: HttpRequest, session_id: str) -> JsonResponse:
         return _error(str(exc), exc.status or 500)
     except Exception as exc:  # noqa: BLE001 - resilience boundary
         log.exception("[remote] manifest refresh failed")
-        return _error(str(exc), 502)
+        return _server_error(exc, 502)
     return JsonResponse({"manifest": pack_text(content), **_identity_fields(session.identity)})
 
 
@@ -466,7 +470,7 @@ def remote_login_start(request: HttpRequest) -> JsonResponse:
         return _error(str(exc), exc.status or 500)
     except Exception as exc:  # noqa: BLE001 - resilience boundary
         log.exception("[remote] could not start the login of %s", site)
-        return _error(str(exc), 500)
+        return _server_error(exc, 500)
     log.info("[remote] %s started a login on %s (job %s...)", request.remote_user_obj.username, site, job.id[:6])
     return JsonResponse({"job_id": job.id})
 

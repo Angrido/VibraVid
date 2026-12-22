@@ -519,3 +519,15 @@ def test_cli_uses_the_server_cdm_only_when_both_sides_agree(live, monkeypatch, c
     api_remote._store = None
     remote_cli.run_remote(_Args(item=0, season=None, episode=None, site="appletv"))  # Bob has none: falls back to the local CDM
     assert cli_env["downloads"][-1][0] is False
+
+
+def test_an_unexpected_failure_does_not_leak_its_text(http, monkeypatch):
+    def boom(*args, **kwargs):
+        raise RuntimeError("https://owner:SECRET@proxy.test")
+
+    monkeypatch.setattr("searchapp.api_remote.run_for_client", boom)
+    reply = _post(http, "/api/remote/search/", {"site": "appletv", "query": "Bunny"})
+
+    assert reply.status_code == 500
+    assert "SECRET" not in reply.content.decode()
+    assert "RuntimeError" in reply.json()["error"]

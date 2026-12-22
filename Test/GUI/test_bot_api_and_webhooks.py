@@ -29,7 +29,7 @@ from searchapp import api_bot
 from searchapp.arr import arr_service
 
 SECRET = "s3cret-token"
-HEADER = api_bot.BOT_TOKEN_HEADER
+HEADER = "X-VibraVid-Token"
 
 
 @pytest.fixture(scope="module")

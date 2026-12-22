@@ -501,6 +501,7 @@ class MP4FileDownloader:
                     logger.warning("Resume request was not honoured (got 200, not 206) — restarting the download from byte 0.")
                     resume_from = 0
                     self._downloaded = 0
+                    self._abandon_clear_relay()
                     mode = "wb"
 
                 response.raise_for_status()
@@ -554,6 +555,13 @@ class MP4FileDownloader:
             return None
 
 
+    def _abandon_clear_relay(self) -> None:
+        if self._on_clear_abandon is not None:
+            try:
+                self._on_clear_abandon()
+            except Exception:
+                logger.debug("on_clear_abandon callback failed (non-fatal)", exc_info=True)
+
     def _write_chunks(self, fh, response, progress_bars, start_time: float, bar_mgr: DownloadBarManager) -> None:
         try:
             for chunk in response.iter_content(chunk_size=65536):
@@ -571,11 +579,7 @@ class MP4FileDownloader:
                             fh.write(self._live_frag.finish())
                             self._live_frag.cleanup()
                             self._live_frag = None
-                            if self._on_clear_abandon is not None:
-                                try:
-                                    self._on_clear_abandon()
-                                except Exception:
-                                    logger.debug("on_clear_abandon callback failed (non-fatal)", exc_info=True)
+                            self._abandon_clear_relay()
                     else:
                         fh.write(chunk)
                         if self._on_clear_chunk is not None and not self._probe_encrypted:

@@ -106,3 +106,24 @@ def test_lock_times_out_while_held_and_breaks_stale_lock():
     os.utime(lock_path, (old, old))
     with disk_cache.lock("svc", "t", timeout=1, stale_after=90):
         pass
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
+def test_cached_tokens_are_readable_only_by_their_owner(cache_root):
+    path = Path(disk_cache.cache_path("svc", "t"))
+    path.parent.mkdir(parents=True)
+    path.write_text("{}", encoding="utf-8")
+    path.chmod(0o644)
+
+    disk_cache.save("svc", "t", {"token": "abc"})
+
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
+def test_a_failed_write_keeps_the_previous_value(monkeypatch):
+    disk_cache.save("svc", "t", {"token": "abc"})
+    monkeypatch.setattr("VibraVid.utils.config.os.replace", lambda *_a: (_ for _ in ()).throw(OSError("disk full")))
+
+    disk_cache.save("svc", "t", {"token": "new"})
+
+    assert disk_cache.load("svc", "t") == {"token": "abc"}

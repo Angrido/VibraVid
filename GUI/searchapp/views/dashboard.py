@@ -124,33 +124,30 @@ def get_downloads_summary(request: HttpRequest) -> JsonResponse:
     })
 
 
+@require_POST
 def kill_download(request: HttpRequest) -> JsonResponse:
     """API view to cancel a download."""
-    if request.method == "POST":
-        try:
-            data = json.loads(request.body)
-            download_id = data.get("download_id")
-            if download_id:
-                with scheduled_downloads_lock:
-                    batch_id = scheduled_downloads.get(download_id, {}).get("batch_id")
-                    target_ids = {download_id}
-                    if batch_id:
-                        target_ids.update(
-                            job_id for job_id, info in scheduled_downloads.items()
-                            if info.get("batch_id") == batch_id
-                        )
-                    cancelled_scheduled_downloads.update(target_ids)
-                    for job_id in target_ids:
-                        scheduled_downloads.pop(job_id, None)
-                for job_id in target_ids:
-                    download_tracker.request_stop(job_id)
-                return JsonResponse({"status": "success"})
+    try:
+        download_id = json.loads(request.body).get("download_id")
+    except (ValueError, AttributeError):
+        download_id = None
+    if not isinstance(download_id, str) or not download_id:
+        return JsonResponse({"status": "error", "message": "Invalid request"}, status=400)
 
-        except Exception:
-            logger.exception("Could not stop the download")
-            return JsonResponse({"status": "error", "message": "Could not stop the download."}, status=400)
-
-    return JsonResponse({"status": "error", "message": "Method not allowed", "status_code": 405}, status=405)
+    with scheduled_downloads_lock:
+        batch_id = scheduled_downloads.get(download_id, {}).get("batch_id")
+        target_ids = {download_id}
+        if batch_id:
+            target_ids.update(
+                job_id for job_id, info in scheduled_downloads.items()
+                if info.get("batch_id") == batch_id
+            )
+        cancelled_scheduled_downloads.update(target_ids)
+        for job_id in target_ids:
+            scheduled_downloads.pop(job_id, None)
+    for job_id in target_ids:
+        download_tracker.request_stop(job_id)
+    return JsonResponse({"status": "success"})
 
 
 def stop_all_downloads(request: HttpRequest) -> JsonResponse:

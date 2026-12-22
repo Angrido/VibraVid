@@ -235,7 +235,6 @@ def execute_hooks(stage: str, context: dict[str, Any] | None = None) -> None:
         remember_hook_context(stage, context)
 
     for hook in _iter_hooks(stage):
-        console.print(f"\n[green]Executing hook for stage '{stage}'...")
         name = hook.get("name") or f"{stage}_hook"
         enabled = hook.get("enabled", True)
         continue_on_error = hook.get("continue_on_error", True)
@@ -248,6 +247,7 @@ def execute_hooks(stage: str, context: dict[str, Any] | None = None) -> None:
         if not _should_run_on_current_os(hook):
             continue
 
+        console.print(f"\n[green]Executing hook for stage '{stage}'...")
         try:
             command, popen_kwargs = _build_command_for_hook(hook, stage, context=context)
             if timeout is not None:
@@ -271,10 +271,10 @@ def execute_hooks(stage: str, context: dict[str, Any] | None = None) -> None:
             stdout = (result.stdout or "").strip()
             stderr = (result.stderr or "").strip()
             if stdout:
-                console.print(f"[cyan][hook:{name} stdout]\n{stdout}")
+                console.print(f"[hook:{name} stdout]\n{stdout}", style="cyan", markup=False)
             if stderr:
                 logger.error(f"Hook '{name}' stderr: {stderr}")
-                console.print(f"[yellow][hook:{name} stderr]\n{stderr}")
+                console.print(f"[hook:{name} stderr]\n{stderr}", style="yellow", markup=False)
 
             if result.returncode != 0:
                 message = f"Hook '{name}' exited with code {result.returncode}"

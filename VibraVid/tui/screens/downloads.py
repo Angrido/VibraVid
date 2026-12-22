@@ -6,6 +6,7 @@
 import logging
 from typing import Any
 
+from rich.text import Text
 from textual import on
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical
@@ -35,13 +36,13 @@ def format_status_badge(status: str) -> str:
     """Format status into a high-visibility semantic badge."""
     st = str(status).lower()
     if "run" in st or "down" in st or "active" in st:
-        return "[bold cyan]● RUNNING[/bold cyan]"
+        return f"[bold cyan]● {t('state_running').upper()}[/bold cyan]"
     elif "comp" in st or "done" in st or "finish" in st:
-        return "[bold green]✓ DONE[/bold green]"
+        return f"[bold green]✓ {t('state_completed').upper()}[/bold green]"
     elif "fail" in st or "err" in st:
-        return "[bold red]✖ FAILED[/bold red]"
+        return f"[bold red]✖ {t('state_failed').upper()}[/bold red]"
     elif "stop" in st or "cancel" in st:
-        return "[bold yellow]⏸ STOPPED[/bold yellow]"
+        return f"[bold yellow]⏸ {t('state_cancelled').upper()}[/bold yellow]"
     else:
         return f"[dim]⏳ {status.upper()}[/dim]"
 
@@ -148,7 +149,7 @@ class DownloadsScreen(Screen):
             speed = str(dl.get("speed", "0B/s"))
             size = str(dl.get("size", "0B/0B"))
             segments = str(dl.get("segments", "0/0"))
-            main_table.add_row(dl_id, title, site, status, progress, speed, size, segments, key=dl.get("id"))
+            main_table.add_row(dl_id, Text(title), site, status, progress, speed, size, segments, key=dl.get("id"))
 
         restore_cursor(main_table, active_key, active_cursor)
 
@@ -191,7 +192,7 @@ class DownloadsScreen(Screen):
             while row_key in completed_table.rows:
                 row_key = f"{base_key}:{suffix}"
                 suffix += 1
-            completed_table.add_row(dl_id, title, site, size, path, finished, key=row_key)
+            completed_table.add_row(dl_id, Text(title), site, size, Text(path), finished, key=row_key)
 
         restore_cursor(completed_table, completed_key, completed_cursor)
 
@@ -240,17 +241,17 @@ class DownloadsScreen(Screen):
             row_key_obj = row_keys[main_table.cursor_row]
             row_key_str = str(getattr(row_key_obj, "value", row_key_obj))
             download_tracker.request_stop(row_key_str)
-            self.app.notify(f"Cancel requested for {row_key_str[:8]}", severity="information")
+            self.app.notify(t("cancel_requested", id=row_key_str[:8]), severity="information")
 
     @on(Button.Pressed, "#btn-clear")
     def _on_clear(self) -> None:
         try:
             download_tracker.clear_completed_history()
         except Exception as e:
-            self.app.notify(f"Could not clear completed downloads: {e}", severity="error")
+            self.app.notify(t("could_not_clear", error=e), severity="error")
             return
         self._refresh_downloads()
-        self.app.notify("Cleared completed downloads from tracker", severity="information")
+        self.app.notify(t("completed_cleared"), severity="information")
 
     @on(Button.Pressed, "#btn-play-file")
     def _on_play_file(self) -> None:
@@ -266,7 +267,7 @@ class DownloadsScreen(Screen):
     def _on_open_folder(self) -> None:
         path = self._get_selected_completed_path()
         if not path or path == "-":
-            self.app.notify("Nessun percorso valido selezionato", severity="warning")
+            self.app.notify(t("no_valid_file_selected"), severity="warning")
             return
         success, msg = open_folder(path)
         severity = "information" if success else "error"

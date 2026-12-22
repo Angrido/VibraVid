@@ -576,18 +576,19 @@ def _targeted_sync_with_retry(
     return trigger_polling_sync(full_resync=True)
 
 
-def download_movie(downloader, item: dict) -> None:
+def download_movie(downloader, item: dict) -> bool:
     try:
         _mark_downloading(item)
         if downloader._process_movie(item):
             _mark_completed(item)
-        else:
-            reason = downloader.last_error or "download_failed"
-            logger.warning(f"'{item.get('title')}' not downloaded: {reason}")
-            _mark_failed(item, reason)
+            return True
+        reason = downloader.last_error or "download_failed"
+        logger.warning(f"'{item.get('title')}' not downloaded: {reason}")
+        _mark_failed(item, reason)
     except Exception as exc:
         logger.error(f"Download failed for movie '{item.get('title')}': {exc}")
         _mark_failed(item, str(exc))
+    return False
 
 
 def download_episode(downloader, item: dict, season: dict, episode: dict) -> None:
@@ -700,14 +701,13 @@ def _reconcile_orphaned_downloads(older_than_seconds: int | None = None) -> int:
     FAILED (``completed_at`` set, ``success=False``) so the reusable-retry branch of
     ``_enqueue_if_new`` re-attempts them on the next polling cycle.
 
+    Without ``older_than_seconds`` (startup, nothing is running) rows queued but never started are recovered too.
+
     Returns the count of queue rows recovered.
     """
     from searchapp.models import ArrMediaRequest, ArrProcessingQueue
 
-    candidates = ArrProcessingQueue.objects.filter(
-        started_at__isnull=False,
-        completed_at__isnull=True,
-    ).exclude(dedup_key__in=set(_live_dedup_keys)).select_related("media_request")
+    candidates = ArrProcessingQueue.objects.filter(completed_at__isnull=True).exclude(dedup_key__in=set(_live_dedup_keys)).select_related("media_request")
     if older_than_seconds is not None:
         candidates = candidates.filter(started_at__lte=timezone.now() - timedelta(seconds=older_than_seconds))
 
@@ -722,7 +722,7 @@ def _reconcile_orphaned_downloads(older_than_seconds: int | None = None) -> int:
         recovered += 1
 
     if recovered:
-        logger.warning(f"Recovered {recovered} orphaned 'Downloading' queue entr{'y' if recovered == 1 else 'ies'} (stuck mid-download); will retry on next poll")
+        logger.warning(f"Recovered {recovered} orphaned queue entr{'y' if recovered == 1 else 'ies'} (interrupted before the end); will retry on next poll")
     return recovered
 
 
@@ -855,21 +855,16 @@ def trigger_webhook_sync(event_data: dict) -> int:
         if _skip_unmonitored_movie(radarr, item, "[trigger_webhook_sync]"):
             return -1
 
+        if matched.get("hasFile"):
+            logger.info(f"[trigger_webhook_sync] Movie '{matched['title']}' already has a file, skipping")
+            return -1
+
         if not _enqueue_if_new(item, "webhook"):
             logger.info(f"[trigger_webhook_sync] Movie '{matched['title']}' already enqueued, skipping")
             return -1  # already enqueued, stop retrying
 
         logger.info(f"[trigger_webhook_sync] Starting download for movie '{matched['title']}'")
-        downloader = ArrDownloaderService(sonarr, radarr)
-        _mark_downloading(item)
-        if downloader._process_movie(item):
-            _mark_completed(item)
-            logger.info(f"[trigger_webhook_sync] Movie '{matched['title']}' processed successfully")
-            return 1
-        else:
-            _mark_failed(item, downloader.last_error or "download_failed")
-            logger.warning(f"[trigger_webhook_sync] Movie '{matched['title']}' download failed")
-            return -1  # definitive failure, stop retrying
+        return 1 if download_movie(ArrDownloaderService(sonarr, radarr), item) else -1
 
     # -- TV webhook --
     elif media_type == "tv" and sonarr:

@@ -6,8 +6,8 @@ from urllib.parse import urlsplit
 
 from VibraVid.services.la7.scrapper import GetSerieInfo
 
+from ._la7_artwork import archive_artwork
 from .generic import GenericStreamingAPI
-from .la7_artwork import archive_artwork
 
 logger = logging.getLogger(__name__)
 

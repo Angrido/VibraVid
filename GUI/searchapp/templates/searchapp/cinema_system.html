@@ -45,7 +45,7 @@
 	<section class="cn-panel" role="tabpanel" id="cn-panel-view" aria-labelledby="cn-tab-view" data-panel="view">
 		<div class="cn-duo">
 			<div class="cn-box">
-				<h3>Providers <span class="cn-sp"></span><span class="cn-st is-done">{{ providers|length }}</span></h3>
+				<h2>Providers <span class="cn-sp"></span><span class="cn-st is-done">{{ providers|length }}</span></h2>
 				<div class="cn-row cn-box-note">
 					<p class="cn-note cn-grow" id="cn-site-summary" role="status" aria-live="polite">Checking which sites are reachable…</p>
 					<button class="cn-cta is-ghost is-sm" type="button" id="cn-site-check"><svg class="cn-ico is-sm" aria-hidden="true"><use href="#i-refresh"/></svg>Check again</button>
@@ -70,7 +70,7 @@
 
 			{% if disabled_sites %}
 			<div class="cn-box">
-				<h3>Hidden services</h3>
+				<h2>Hidden services</h2>
 				<p class="cn-note">
 					{% for d in disabled_sites %}<code>{{ d }}</code>{% if not forloop.last %} · {% endif %}{% endfor %}
 				</p>
@@ -78,11 +78,11 @@
 			{% endif %}
 
 			<div class="cn-box">
-				<h3>ARR <span class="cn-sp"></span>
+				<h2>ARR <span class="cn-sp"></span>
 					<span class="cn-st {% if arr.enabled %}is-done{% else %}is-wait{% endif %}">
 						{% if arr.enabled %}Enabled{% else %}Disabled{% endif %}
 					</span>
-				</h3>
+				</h2>
 				{% if arr.enabled %}
 					<dl class="cn-kv">
 						<dt>Sonarr</dt><dd>{{ arr.sonarr|default:"not configured" }}</dd>
@@ -98,7 +98,7 @@
 			</div>
 
 			<div class="cn-box">
-				<h3>Custom CLI options <span class="cn-sp"></span><span class="cn-st is-done" id="cn-extra-args-count">{{ site_extra_args|length }}</span></h3>
+				<h2>Custom CLI options <span class="cn-sp"></span><span class="cn-st is-done" id="cn-extra-args-count">{{ site_extra_args|length }}</span></h2>
 				<p class="cn-box-note">
 					Extra CLI flags applied automatically to every future download for a
 					provider (e.g. Prime Video's <code>--optimize-audio</code>).
@@ -126,8 +126,8 @@
 	{# ── config.toml ─────────────────────────────────────────────────────── #}
 	<section class="cn-panel" role="tabpanel" id="cn-panel-config" aria-labelledby="cn-tab-config" data-panel="config" hidden>
 		<p class="cn-msg">
-			The raw file, comments included. Saved only if it's valid TOML, and the previous copy
-			stays in <code>config.toml.backup</code>.
+			<span>The raw file, comments included. Saved only if it's valid TOML, and the previous copy
+			stays in <code>config.toml.backup</code>.</span>
 		</p>
 		<textarea class="cn-area" id="cn-config" spellcheck="false"
 		          aria-label="config.toml content"></textarea>
@@ -209,9 +209,9 @@
 						<label class="cn-field"><span>URL</span>
 							<input class="cn-input" type="url" id="arr-sonarr-url" placeholder="http://localhost:8989"></label>
 						<label class="cn-field"><span>API key</span>
-							<input class="cn-input" type="password" id="arr-sonarr-key" placeholder="key"></label>
+							<input class="cn-input" type="password" autocomplete="new-password" id="arr-sonarr-key" placeholder="key"></label>
 						<label class="cn-field"><span>Webhook secret</span>
-							<input class="cn-input" type="password" id="arr-sonarr-webhook-secret" placeholder="X-Webhook-Token"></label>
+							<input class="cn-input" type="password" autocomplete="new-password" id="arr-sonarr-webhook-secret" placeholder="X-Webhook-Token"></label>
 					</div>
 					<p class="cn-note cn-mono">POST /api/arr/webhook/sonarr/</p>
 				</fieldset>
@@ -224,9 +224,9 @@
 						<label class="cn-field"><span>URL</span>
 							<input class="cn-input" type="url" id="arr-radarr-url" placeholder="http://localhost:7878"></label>
 						<label class="cn-field"><span>API key</span>
-							<input class="cn-input" type="password" id="arr-radarr-key" placeholder="key"></label>
+							<input class="cn-input" type="password" autocomplete="new-password" id="arr-radarr-key" placeholder="key"></label>
 						<label class="cn-field"><span>Webhook secret</span>
-							<input class="cn-input" type="password" id="arr-radarr-webhook-secret" placeholder="X-Webhook-Token"></label>
+							<input class="cn-input" type="password" autocomplete="new-password" id="arr-radarr-webhook-secret" placeholder="X-Webhook-Token"></label>
 					</div>
 					<p class="cn-note cn-mono">POST /api/arr/webhook/radarr/</p>
 				</fieldset>
@@ -236,17 +236,17 @@
 				<fieldset class="cn-set">
 					<legend>Seerr</legend>
 					<label class="cn-field"><span>Webhook secret</span>
-						<input class="cn-input" type="password" id="arr-webhook-secret" placeholder="X-Webhook-Token"></label>
+						<input class="cn-input" type="password" autocomplete="new-password" id="arr-webhook-secret" placeholder="X-Webhook-Token"></label>
 					<p class="cn-note cn-mono">POST /api/arr/webhook/seerr/</p>
 				</fieldset>
 			</div>
 
 			<div class="cn-box">
-				<h3>Latest test webhooks</h3>
+				<h2>Latest test webhooks</h2>
 				<dl class="cn-kv is-stack">
-					<dt>Seerr</dt><dd><pre class="cn-pre" id="cn-arr-test-seerr">no test yet</pre></dd>
-					<dt>Sonarr</dt><dd><pre class="cn-pre" id="cn-arr-test-sonarr">no test yet</pre></dd>
-					<dt>Radarr</dt><dd><pre class="cn-pre" id="cn-arr-test-radarr">no test yet</pre></dd>
+					<dt>Seerr</dt><dd id="cn-arr-test-seerr"><span class="cn-note">No test yet</span></dd>
+					<dt>Sonarr</dt><dd id="cn-arr-test-sonarr"><span class="cn-note">No test yet</span></dd>
+					<dt>Radarr</dt><dd id="cn-arr-test-radarr"><span class="cn-note">No test yet</span></dd>
 				</dl>
 			</div>
 		</div>
@@ -267,7 +267,7 @@
 	<section class="cn-panel" role="tabpanel" id="cn-panel-plug" aria-labelledby="cn-tab-plug" data-panel="plug" hidden>
 		<div class="cn-duo">
 			<div class="cn-box">
-				<h3>Add a provider</h3>
+				<h2>Add a provider</h2>
 				{% if not service_upload_allowed %}
 				<p class="cn-warnbox" role="note">
 					Disabled: installing provider code runs arbitrary code on the server. Set <code>VIBRAVID_ALLOW_SERVICE_UPLOAD=1</code> to enable it
@@ -311,13 +311,13 @@
 			</div>
 
 			<div class="cn-box">
-				<h3>Binaries</h3>
+				<h2>Binaries</h2>
 				<p class="cn-box-note">
 					FFmpeg, Flux, dovi_tool, MKVToolNix and Velora don't go
 					through the app update: they're checked against AstraeLabs/Binary and
 					re-downloaded from here if outdated.
 				</p>
-				<div class="cn-lines is-compact cn-box-note" id="cn-deps" aria-live="polite">
+				<div class="cn-lines is-compact cn-box-note" id="cn-deps" aria-live="polite" tabindex="0" role="region" aria-label="Binaries">
 					<div class="cn-skel" aria-hidden="true"></div><p class="cn-sr">Checking installed tools…</p>
 				</div>
 				<div class="cn-row">
@@ -327,7 +327,7 @@
 			</div>
 
 			<div class="cn-box">
-				<h3>External services</h3>
+				<h2>External services</h2>
 				<p class="cn-box-note">
 					Git repositories listed in <code>imp_service</code> are checked at every start and a newer
 					commit is downloaded in the background. Refresh here to apply it now, without a restart.
@@ -698,7 +698,11 @@
 
 				["seerr", "sonarr", "radarr"].forEach(function (src) {
 					var payload = data["last_" + src + "_test_payload"];
-					if (payload) el("cn-arr-test-" + src).textContent = JSON.stringify(payload, null, 2);
+					if (!payload) return;
+					var pre = document.createElement("pre");
+					pre.className = "cn-pre";
+					pre.textContent = JSON.stringify(payload, null, 2);
+					el("cn-arr-test-" + src).replaceChildren(pre);
 				});
 			})
 			.catch(function () { el("cn-arr-state").textContent = "status unreadable"; });

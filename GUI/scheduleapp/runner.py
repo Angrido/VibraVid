@@ -32,7 +32,7 @@ class _Notes:
         self.errors: list[str] = []
 
     def add(self, level, message, extra_tags=""):
-        if level >= messages.ERROR:
+        if level >= messages.WARNING:
             self.errors.append(str(message))
 
 

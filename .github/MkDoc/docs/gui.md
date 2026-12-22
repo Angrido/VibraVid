@@ -140,6 +140,7 @@ Behind a reverse proxy or outside the LAN, Django may reject requests on CSRF ch
 |----------|-----|
 | `CSRF_TRUSTED_ORIGINS="http://127.0.0.1:8000 https://yourdomain.com"` | Domains/ports that differ from Django's expected origin |
 | `SECURE_PROXY_SSL_HEADER_ENABLED=true` | Proxy terminates TLS: trust the forwarded scheme |
+| `TRUST_X_FORWARDED_FOR=true` | Count failed logins per visitor instead of per proxy, so one person's mistakes don't lock everyone out. Only when the proxy sets or appends `X-Forwarded-For` and is the only way to reach the GUI |
 
 Apache must also send `RequestHeader set X-Forwarded-Proto "https"`.
 

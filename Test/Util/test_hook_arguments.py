@@ -74,3 +74,26 @@ def test_inline_command_without_template_is_left_alone(monkeypatch):
     command, _kwargs = hooks._build_command_for_hook(hook, "post_download", {"title": "a;b"})
 
     assert command[2] == "echo '{download_title}' $SC_DOWNLOAD_TITLE"
+
+
+def _run_hook(monkeypatch, code, **options):
+    printed = []
+    monkeypatch.setattr(hooks, "_iter_hooks", lambda stage: [{"name": "h", **options}])
+    monkeypatch.setattr(hooks, "_build_command_for_hook", lambda *_a, **_k: ([sys.executable, "-c", code], {}))
+    monkeypatch.setattr(hooks.console, "print", lambda *args, **kwargs: printed.append(hooks.console.render_str(args[0], markup=kwargs.get("markup", True)).plain))
+    hooks.execute_hooks("post_download")
+    return "".join(printed)
+
+
+def test_square_brackets_in_a_hook_output_are_printed_as_they_are(monkeypatch):
+    assert "[/done] ok" in _run_hook(monkeypatch, "print('[/done] ok')")
+
+
+def test_the_exit_code_counts_even_when_the_output_looks_like_markup(monkeypatch):
+    with pytest.raises(SystemExit) as stop:
+        _run_hook(monkeypatch, "print('[/done]'); raise SystemExit(3)", continue_on_error=False)
+    assert stop.value.code == 3
+
+
+def test_a_disabled_hook_is_not_announced(monkeypatch):
+    assert _run_hook(monkeypatch, "", enabled=False) == ""

@@ -81,7 +81,7 @@
 					<div class="cn-poster">
 						<span class="cn-flag cn-st is-type">{{ result.display_type }}</span>
 						{% if result.year %}<span class="cn-ring">{{ result.year }}</span>{% endif %}
-						{% if result.bg_image_url and "via.placeholder" not in result.bg_image_url %}
+						{% if result.bg_image_url %}
 							<img id="cn-poster-{{ forloop.counter }}" src="{{ result.bg_image_url }}"
 							     alt="" loading="lazy" decoding="async" onerror="this.remove()">
 						{% endif %}

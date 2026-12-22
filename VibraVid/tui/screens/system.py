@@ -7,6 +7,7 @@ import logging
 import os
 from pathlib import Path
 
+from rich.text import Text
 from textual import on, work
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
@@ -25,6 +26,7 @@ from textual.widgets import (
 from VibraVid.setup import resolve_cdm
 from VibraVid.setup.dependencies import dependency_report
 from VibraVid.tui import bridge
+from VibraVid.tui.formatting import literal
 from VibraVid.tui.i18n import t
 from VibraVid.tui.widgets.custom_footer import CustomFooter
 from VibraVid.tui.widgets.topbar import TopBar
@@ -106,7 +108,7 @@ class SystemScreen(Screen):
         self._load_drm_status()
         self._load_log_files()
         self._load_system_info()
-        self.notify("System diagnostics refreshed", severity="information")
+        self.notify(t("diagnostics_refreshed"), severity="information")
 
     @work(thread=True, exclusive=True, group="dependency-report")
     def _load_dependencies(self) -> None:
@@ -128,9 +130,9 @@ class SystemScreen(Screen):
         table.clear()
 
         for dep in report:
-            status_str = "[green]OK[/]" if dep["found"] else "[red]Missing[/]"
+            status_str = "[green]OK[/]" if dep["found"] else f"[red]{t('missing')}[/]"
             version_str = f"v{dep['version']}" if dep["version"] else "-"
-            table.add_row(dep["name"], status_str, version_str, dep["path"] or "Not found")
+            table.add_row(dep["name"], status_str, version_str, Text(dep["path"] or "-"))
 
     def _load_drm_status(self) -> None:
         box = self.query_one("#drm-box", Vertical)
@@ -141,14 +143,14 @@ class SystemScreen(Screen):
             chosen = resolve_cdm(None)
         except (FileNotFoundError, ValueError) as exc:
             chosen = None
-            error = f"[red]{exc}[/]"
+            error = f"[red]{literal(exc)}[/]"
 
         def status(path: str | None, remote: dict | None) -> str:
             if chosen is None:
                 return error
             if remote:
                 return f"[green]Remote[/] ({remote.get('device_name') or remote.get('host') or '?'})"
-            return f"[green]OK[/] ({path})" if path and os.path.exists(path) else "[red]Missing[/]"
+            return f"[green]OK[/] ({literal(path)})" if path and os.path.exists(path) else f"[red]{t('missing')}[/]"
 
         wvd_status = status(chosen and chosen.wvd_path, chosen and chosen.widevine_remote)
         prd_status = status(chosen and chosen.prd_path, chosen and chosen.playready_remote)
@@ -158,8 +160,8 @@ class SystemScreen(Screen):
 
         box.mount(Static(f"[bold cyan]Widevine (WVD):[/] {wvd_status}"))
         box.mount(Static(f"[bold cyan]PlayReady (PRD):[/] {prd_status}"))
-        box.mount(Static(f"[bold cyan]Local CDM Enabled:[/] {use_cdm}"))
-        box.mount(Static(f"[bold cyan]DRM Vault URL:[/] {vault_url or 'None'}"))
+        box.mount(Static(f"[bold cyan]{t('local_cdm_enabled')}:[/] {t('yes') if use_cdm else t('no')}"))
+        box.mount(Static(f"[bold cyan]{t('drm_vault_url')}:[/] {literal(vault_url or '-')}"))
 
     def _load_log_files(self) -> None:
         option_list = self.query_one("#log-file-list", OptionList)
@@ -178,7 +180,7 @@ class SystemScreen(Screen):
             self._log_files.insert(0, Path(curr_log))
 
         if not self._log_files:
-            option_list.add_option("No log files found")
+            option_list.add_option(t("no_log_files"))
             return
 
         for p in self._log_files:
@@ -223,19 +225,19 @@ class SystemScreen(Screen):
     @on(Button.Pressed, "#btn-refresh-logs")
     def _on_refresh_logs(self) -> None:
         self._load_log_files()
-        self.notify("Log list refreshed", severity="information")
+        self.notify(t("log_list_refreshed"), severity="information")
 
     def _load_system_info(self) -> None:
         info_widget = self.query_one("#system-info-text", Static)
         exec_mode = get_execution_mode()
         lines = [
-            f"[bold cyan]Application:[/] {__title__}",
-            f"[bold cyan]Version:[/] v{__version__}",
-            f"[bold cyan]Execution Mode:[/] {exec_mode}",
-            f"[bold cyan]Base Path:[/] {config_manager.base_path}",
-            f"[bold cyan]Config Path:[/] {config_manager.config_file_path}",
-            f"[bold cyan]Login Path:[/] {config_manager.login_file_path}",
-            f"[bold cyan]Active Log File:[/] {get_log_file_path() or 'None'}",
+            f"[bold cyan]{t('application')}:[/] {__title__}",
+            f"[bold cyan]{t('col_version')}:[/] v{__version__}",
+            f"[bold cyan]{t('execution_mode')}:[/] {exec_mode}",
+            f"[bold cyan]{t('base_path')}:[/] {literal(config_manager.base_path)}",
+            f"[bold cyan]{t('config_path')}:[/] {literal(config_manager.config_file_path)}",
+            f"[bold cyan]{t('login_path')}:[/] {literal(config_manager.login_file_path)}",
+            f"[bold cyan]{t('active_log')}:[/] {literal(get_log_file_path() or '-')}",
         ]
         info_widget.update("\n".join(lines))
 
@@ -244,7 +246,7 @@ class SystemScreen(Screen):
         if self._update_downloading:
             return
         status = self.query_one("#update-status", Static)
-        status.update("[bold yellow]Checking GitHub for updates...[/]")
+        status.update(f"[bold yellow]{t('update_checking')}[/]")
         self.query_one("#btn-download-update", Button).disabled = True
         self._run_update_check(force=True)
 
@@ -256,15 +258,15 @@ class SystemScreen(Screen):
         button = self.query_one("#btn-download-update", Button)
         button.disabled = not (result["available"] and result["mode"] == "installer" and result["asset"])
         if result["error"]:
-            status.update(f"[yellow]GitHub check unavailable: {result['error']}[/]")
+            status.update(f"[yellow]{t('update_check_failed', error=literal(result['error']))}[/]")
         elif not result["available"]:
-            status.update(f"[bold green]You are running the latest version ({result['current']}).[/]")
+            status.update(f"[bold green]{t('update_current', version=result['current'])}[/]")
         elif result["mode"] != "installer":
-            status.update(f"[bold yellow]New version {result['latest']} (current {result['current']}) · Update with: [white]{update_command(result['mode'])}[/white][/]")
+            status.update(f"[bold yellow]{t('update_available', current=result['current'], latest=result['latest'])} · {t('update_with')} [white]{literal(update_command(result['mode']))}[/white][/]")
         elif not result["asset"]:
-            status.update(f"[yellow]New version {result['latest']}, but no compatible binary was found.[/]")
+            status.update(f"[yellow]{t('update_no_binary', latest=result['latest'])}[/]")
         else:
-            status.update(f"[bold yellow]Update available: {result['current']} → {result['latest']} · Run with [white]-UP[/white] to auto-update, or download it here[/]")
+            status.update(f"[bold yellow]{t('update_available', current=result['current'], latest=result['latest'])} · {t('update_or_download')}[/]")
 
     @work(thread=True, exclusive=True, group="release-check")
     def _run_update_check(self, force: bool = False) -> None:
@@ -292,7 +294,7 @@ class SystemScreen(Screen):
             lines = []
             for r in results:
                 if r["error"]:
-                    lines.append(f"[red]{r['source']}: {r['error']}[/]")
+                    lines.append(f"[red]{literal(r['source'])}: {literal(r['error'])}[/]")
                 elif r["updated"]:
                     lines.append(f"[bold green]{r['source']}: {t('refresh_import_updated')} {r['commit'] or ''}[/]")
                 else:
@@ -320,7 +322,7 @@ class SystemScreen(Screen):
         self._update_downloading = True
         self.query_one("#btn-check-update", Button).disabled = True
         self.query_one("#btn-download-update", Button).disabled = True
-        self.query_one("#update-status", Static).update("[cyan]Downloading release and verifying SHA-256...[/]")
+        self.query_one("#update-status", Static).update(f"[cyan]{t('update_downloading')}[/]")
         self._run_update_download(info["asset"])
 
     def _display_download_result(self, message: str) -> None:
@@ -339,10 +341,10 @@ class SystemScreen(Screen):
     def _run_update_download(self, asset: dict) -> None:
         try:
             downloaded = download_release_asset(asset)
-            message = f"[green]Downloaded to {downloaded}. Current executable was not changed: replace it manually or use -UP.[/]"
+            message = f"[green]{t('update_downloaded', path=literal(downloaded))}[/]"
         except Exception as e:
             logger.error(f"Error downloading update: {e}")
-            message = f"[bold red]Update download failed: {e}[/]"
+            message = f"[bold red]{t('update_download_failed', error=literal(e))}[/]"
         try:
             self.app.call_from_thread(self._display_download_result, message)
         except RuntimeError:

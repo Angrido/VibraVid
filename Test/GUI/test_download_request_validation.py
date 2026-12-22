@@ -63,3 +63,31 @@ def test_series_download_with_a_list_payload_redirects_instead_of_500(client, st
 
     assert response.status_code == 302
     assert started == []
+
+
+def test_a_quality_for_a_provider_that_is_gone_is_reported_in_the_downloads_page(client, monkeypatch):
+    from searchapp.views import _shared
+
+    jobs = []
+    monkeypatch.setattr(_shared, "_submit_download_task", jobs.append)
+    payload = json.dumps({"name": "Film", "type": "film", "is_movie": True})
+
+    response = client.post("/download/", {"source_alias": "gone", "item_payload": payload, "quality": "1080p"})
+
+    assert response.status_code == 302 and len(jobs) == 1
+    with pytest.raises(Exception, match="gone"):
+        jobs[0]()
+    entry = next(item for item in _shared.download_tracker.get_history() if item["site"] == "gone")
+    assert entry["status"] == "failed"
+
+
+@pytest.mark.parametrize("body", ["{}", "[]", "not json", '{"download_id": 3}'])
+def test_stopping_a_download_without_its_id_answers_400(client, body):
+    assert client.post("/api/kill-download/", data=body, content_type="application/json").status_code == 400
+
+
+def test_a_result_without_a_poster_does_not_point_to_an_outside_image():
+    from searchapp.api.base import Entries
+    from searchapp.views import _shared
+
+    assert _shared._media_item_to_display_dict(Entries(name="Film", type="film"), "raiplay")["bg_image_url"] == ""

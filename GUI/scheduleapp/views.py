@@ -117,7 +117,7 @@ def schedule_update(request: HttpRequest) -> JsonResponse:
     """Remove a job, move it to another time, or start it now."""
     action = request.POST.get("action")
     job_id = str(request.POST.get("id") or "")
-    job = ScheduledDownload.objects.filter(pk=job_id).exclude(status=Status.STARTING).first() if job_id.isdigit() else None
+    job = ScheduledDownload.objects.filter(pk=job_id).exclude(status=Status.STARTING).first() if job_id.isdecimal() else None
     if job is None:
         return _error("Scheduled download not found.", status=404)
 

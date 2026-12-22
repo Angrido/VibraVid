@@ -10,9 +10,11 @@ from typing import Any
 from textual import on
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.css.query import NoMatches
 from textual.screen import Screen
 from textual.widgets import Button, Input, ListItem, ListView, Static, Switch
 
+from VibraVid.tui.formatting import literal
 from VibraVid.tui.i18n import t
 from VibraVid.tui.widgets.custom_footer import CustomFooter
 from VibraVid.tui.widgets.topbar import TopBar
@@ -161,7 +163,7 @@ class SettingsScreen(Screen):
     def _build_config_form(self, section: str, form: VerticalScroll) -> None:
         config_data = config_manager._config_data.get(section, {})
         if not config_data:
-            form.mount(Static(f"No options found for section {section}.", classes="field-label"))
+            form.mount(Static(t("no_section_options", section=section), classes="field-label"))
             return
 
         for key, val in config_data.items():
@@ -193,11 +195,11 @@ class SettingsScreen(Screen):
     def _build_login_form(self, form: VerticalScroll) -> None:
         login_data = config_manager._login_data
         if not login_data:
-            form.mount(Static("No login configuration found.", classes="field-label"))
+            form.mount(Static(t("no_login_config"), classes="field-label"))
             return
 
         for service, fields in login_data.items():
-            form.mount(Static(f"Provider / Service: {service}", classes="sub-title"))
+            form.mount(Static(f"{t('provider')}: {service}", classes="sub-title"))
             self._mount_login_fields(form, service, fields)
 
     def _mount_login_fields(self, form: VerticalScroll, service: str, fields) -> None:
@@ -259,6 +261,7 @@ class SettingsScreen(Screen):
     @on(Button.Pressed, "#btn-save")
     def action_save_current_section(self) -> None:
         status = self.query_one("#settings-status", Static)
+        changes: list[tuple[Any, Any]] = []
         try:
             if self._current_section == LOGIN:
                 for field_id, (_, target, orig_type) in self._field_map.items():
@@ -268,24 +271,25 @@ class SettingsScreen(Screen):
                         if orig_type in (list, dict):
                             try:
                                 val = json.loads(raw_val)
-                            except Exception:
-                                logger.warning(f"Field {field_id}: invalid JSON, keeping previous value")
-                                continue
+                            except ValueError as exc:
+                                raise ValueError(t("invalid_json_field", field=" / ".join(target) if isinstance(target, tuple) else target)) from exc
                         elif orig_type is bool:
                             val = raw_val.lower() in ("true", "1", "yes", "on")
                         else:
                             val = _cdm_json(target, raw_val)
-                        if isinstance(target, tuple):
-                            service, key = target
-                            config_manager._login_data.setdefault(service, {})[key] = val
-                        else:
-                            config_manager._login_data[target] = val
-                    except Exception as ex:
+                        changes.append((target, val))
+                    except NoMatches as ex:
                         logger.debug(f"Skipping unmounted field {field_id}: {ex}")
+                for target, val in changes:
+                    if isinstance(target, tuple):
+                        service, key = target
+                        config_manager._login_data.setdefault(service, {})[key] = val
+                    else:
+                        config_manager._login_data[target] = val
                 config_manager.save_login()
                 self._refresh_service_labels()
-                status.update("[bold green]Login credentials saved to login.toml[/]")
-                self.notify("login.toml saved successfully!", severity="information")
+                status.update(f"[bold green]{t('login_saved')}[/]")
+                self.notify(t("login_saved"), severity="information")
             else:
                 section_data = config_manager._config_data.setdefault(self._current_section, {})
                 for field_id, (sec, key, orig_type) in self._field_map.items():
@@ -304,24 +308,25 @@ class SettingsScreen(Screen):
                         elif orig_type in (list, dict):
                             try:
                                 val = json.loads(raw_val)
-                            except Exception:
-                                if orig_type is list:
-                                    val = [x.strip() for x in raw_val.split(",") if x.strip()]
-                                else:
-                                    val = raw_val
+                            except ValueError:
+                                if orig_type is not list:
+                                    raise ValueError(t("invalid_json_field", field=key)) from None
+                                val = [x.strip() for x in raw_val.split(",") if x.strip()]
                         else:
                             val = _cdm_json(key, raw_val)
 
-                    section_data[key] = val
-                    config_manager.config.set_key(sec, key, val)
+                    changes.append((key, val))
 
+                for key, val in changes:
+                    section_data[key] = val
+                    config_manager.config.set_key(self._current_section, key, val)
                 config_manager.save_config()
-                status.update(f"[bold green]Section [{self._current_section}] saved to config.toml[/]")
-                self.notify(f"Section [{self._current_section}] saved!", severity="information")
+                status.update(f"[bold green]{t('section_saved', section=self._current_section)}[/]")
+                self.notify(t("section_saved", section=self._current_section), severity="information")
         except Exception as e:
             logger.error(f"Error saving settings: {e}")
-            status.update(f"[bold red]Save error: {e}[/]")
-            self.notify(f"Failed to save settings: {e}", severity="error")
+            status.update(f"[bold red]{t('save_failed', error=literal(e))}[/]")
+            self.notify(t("save_failed", error=e), severity="error")
 
     @on(Button.Pressed, "#btn-reload")
     def action_reload(self) -> None:
@@ -329,10 +334,10 @@ class SettingsScreen(Screen):
         try:
             config_manager.reload()
             self._load_section(self._current_section)
-            status.update("[bold green]Configuration reloaded from disk[/]")
-            self.notify("Configuration reloaded", severity="information")
+            status.update(f"[bold green]{t('config_reloaded')}[/]")
+            self.notify(t("config_reloaded"), severity="information")
         except Exception as e:
-            status.update(f"[bold red]Reload error: {e}[/]")
+            status.update(f"[bold red]{t('reload_failed', error=literal(e))}[/]")
 
     @on(Button.Pressed, "#btn-goto-system")
     def action_goto_system(self) -> None:

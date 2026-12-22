@@ -14,7 +14,7 @@ It uses Telethon (MTProto), already used elsewhere, so you need `api_id` / `api_
 [TELEGRAM]
 enabled = false
 gui_url = "http://vibravid:8000"
-max_results = 8
+max_results = 8  # titles listed by /scarica (1-90)
 ```
 
 | Variable | Required | Description |

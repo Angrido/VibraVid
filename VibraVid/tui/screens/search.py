@@ -8,7 +8,6 @@ import logging
 import re
 from dataclasses import dataclass
 
-from rich.markup import escape
 from textual import events, on, work
 from textual.app import ComposeResult
 from textual.binding import Binding
@@ -26,6 +25,7 @@ from VibraVid.cli.command.queue import (
 )
 from VibraVid.core.ui.tracker import context_tracker, download_tracker
 from VibraVid.tui import artwork, bridge
+from VibraVid.tui.formatting import literal, queue_error
 from VibraVid.tui.i18n import t
 from VibraVid.tui.widgets.cover import CoverImage
 from VibraVid.tui.widgets.custom_footer import CustomFooter
@@ -412,7 +412,7 @@ class SearchScreen(Screen):
 
     def _search_failed(self, message: str) -> None:
         self._set_loading(False)
-        self.query_one("#search-status", Static).update(f"[bold red]✖ {t('search_failed')}:[/] {message}")
+        self.query_one("#search-status", Static).update(f"[bold red]✖ {t('search_failed')}:[/] {literal(message)}")
 
     def _apply_results(
         self,
@@ -451,7 +451,7 @@ class SearchScreen(Screen):
 
         status = t("results_found_status", count=len(deduped))
         if errors:
-            failed_names = ", ".join(f"{site} ({escape(message[:70])})" if message else site for site, message in sorted(errors.items()))
+            failed_names = ", ".join(f"{site} ({literal(message[:70])})" if message else site for site, message in sorted(errors.items()))
             status += t("sites_timed_out_status", count=len(errors), sites=failed_names)
         elif not deduped:
             status = t("no_results_status")
@@ -501,7 +501,7 @@ class SearchScreen(Screen):
         self._update_category_counts(self._raw)
         self._populate_results_list()
         self.query_one("#search-status", Static).update(
-            t("restored_results_status", count=len(self._raw), query=snapshot.query)
+            t("restored_results_status", count=len(self._raw), query=literal(snapshot.query))
         )
         return True
 
@@ -558,7 +558,7 @@ class SearchScreen(Screen):
 
             provider_names = [p[0] for p in providers]
             if len(provider_names) > 1 or global_mode:
-                site_tag = f" [bold cyan][{', '.join(provider_names)}][/bold cyan]"
+                site_tag = f" [bold cyan]\\[{', '.join(provider_names)}][/bold cyan]"
             else:
                 site_tag = ""
 
@@ -569,13 +569,13 @@ class SearchScreen(Screen):
 
             lib_status = library.status(it)
             if lib_status == "in_library":
-                lib_badge = f" [bold green][{t('in_library_badge')}][/bold green]"
+                lib_badge = f" [bold green]\\[{t('in_library_badge')}][/bold green]"
             elif lib_status == "in_queue":
-                lib_badge = f" [bold yellow][{t('in_queue_badge')}][/bold yellow]"
+                lib_badge = f" [bold yellow]\\[{t('in_queue_badge')}][/bold yellow]"
             else:
                 lib_badge = ""
 
-            label = f"{sel_badge}{site_tag} {type_tag} [bold white]{name}[/bold white]{year_str}{lib_badge}"
+            label = f"{sel_badge}{site_tag} {type_tag} [bold white]{literal(name)}[/bold white]{year_str}{lib_badge}"
             items.append(FuzzyItem(key=item_key, label=label, payload=(site, it, providers)))
 
         self.query_one("#results", FuzzyList).set_items(items, reset_filter=False)
@@ -728,17 +728,17 @@ class SearchScreen(Screen):
             status_line = ""
 
         lines = [
-            f"{badge}  [bold white]{name}[/bold white]" + (f" [dim]({year})[/dim]" if year else "") + status_line,
+            f"{badge}  [bold white]{literal(name)}[/bold white]" + (f" [dim]({year})[/dim]" if year else "") + status_line,
             f"[dim]{t('label_providers')}[/] [bold cyan]{prov_str}[/bold cyan]   [dim]{t('label_format')}[/] [bold white]{typ}[/bold white]",
         ]
 
         if slug:
-            lines.append(f"[dim]{t('label_slug')}[/] {slug}")
+            lines.append(f"[dim]{t('label_slug')}[/] {literal(slug)}")
 
         lines.append("")
         lines.append(f"[bold cyan]{t('synopsis_plot')}:[/bold cyan]")
         if desc:
-            lines.append(f"[italic]{desc[:240]}...[/italic]" if len(desc) > 240 else f"[italic]{desc}[/italic]")
+            lines.append(f"[italic]{literal(desc[:240])}...[/italic]" if len(desc) > 240 else f"[italic]{literal(desc)}[/italic]")
         else:
             lines.append(f"[dim]{t('no_description')}[/dim]")
 
@@ -905,7 +905,7 @@ class SearchScreen(Screen):
             )
             self._populate_results_list()
         except (Exception, SystemExit) as e:
-            self.app.notify(t("queue_error", error=str(e) or "queue busy"), severity="error")
+            self.app.notify(queue_error(e), severity="error")
 
     @on(Button.Pressed, "#preview-copy-btn")
     def _on_preview_copy(self) -> None:
@@ -1003,7 +1003,7 @@ class SearchScreen(Screen):
         try:
             enqueued_count = len(enqueue_many(argv_list)) if argv_list else 0
         except (Exception, SystemExit) as e:
-            self.app.notify(t("queue_error", error=str(e) or "queue busy"), severity="error")
+            self.app.notify(queue_error(e), severity="error")
             return
 
         self._selected_keys.clear()

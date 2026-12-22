@@ -28,7 +28,13 @@ from ._live_ad_break import LiveAdBreak
 from ._live_align import LiveStartAligner
 from ._live_mux import LiveMux
 from .util._hls import hls_base_url, parse_hls_live_playlist
-from .util._stream_helpers import detect_seg_ext, is_valid_frag_init, merged_segment_ext, repair_init_segment
+from .util._stream_helpers import (
+    describe_key_for_log,
+    detect_seg_ext,
+    is_valid_frag_init,
+    merged_segment_ext,
+    repair_init_segment,
+)
 from .util._tfdt_rebase import FragmentContinuity, first_fragment_tfdt, rebase_fragment_timestamps, track_timescale
 
 logger = logging.getLogger("manual")
@@ -257,7 +263,7 @@ class LiveDownloadMixin:
             if len(key_data) != 16:
                 logger.warning(f"AES-128 key length {len(key_data)} bytes (expected 16) for {key_url}")
             key_cache[key_url] = key_data
-            logger.info(f"Live HLS AES-128 key fetched{iv}:{key_data.hex()}")
+            logger.info(f"Live HLS AES-128 key fetched iv={iv} {describe_key_for_log(key_data)}")
             return key_data
 
         def _decrypt_segment(fp: Path, seg_meta: dict) -> None:

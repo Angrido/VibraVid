@@ -16,7 +16,7 @@ from django.contrib import messages
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect
 from django.utils import timezone
-from searchapp.api import get_api, get_available_sites, get_site_categories
+from searchapp.api import get_api, get_available_sites, get_site_categories, is_site_available
 from searchapp.api.base import Entries
 
 from VibraVid.cli.command.equivalent_command import equivalent_command_builder
@@ -140,7 +140,7 @@ def _is_anime_source(source_alias: str) -> bool:
 
 def _media_item_to_display_dict(item: Entries, source_alias: str) -> dict[str, Any]:
     """Convert Entries to template-friendly dictionary."""
-    poster_url = item.poster if item.poster else "https://via.placeholder.com/300x450?text=Search"
+    poster_url = item.poster or ""
 
     raw_type = str(item.type or "").strip().lower()
     media_kind = _MEDIA_KINDS.get(raw_type, 'movie' if item.is_movie else 'series')
@@ -274,13 +274,14 @@ def _run_download_in_thread(
     quality = normalize_quality(quality) or None
     audio_language = audio_language or item_payload.get("_audio_language")
 
-    if strict_audio and not audio_language and get_api(site).supports_audio_selection:
+    site_known = is_site_available(site)
+    if strict_audio and not audio_language and site_known and get_api(site).supports_audio_selection:
         audio_language = "auto"
     
     audio_language = normalize_audio_language(audio_language)
     audio_filter = audio_filter_for_selection(audio_language)
     
-    if quality and not get_api(site).supports_quality_discovery:
+    if quality and site_known and not get_api(site).supports_quality_discovery:
         logger.warning("%s cannot honor a chosen quality; ignoring %s", site, quality)
         quality = None
     

@@ -496,3 +496,28 @@ def test_radarr_webhook_downloads_a_movie_only_when_it_has_no_file(monkeypatch, 
     arr_service.trigger_radarr_webhook_sync({"eventType": "Download", "movie": {"id": 9}})
 
     assert queued == expected
+
+def test_a_seerr_movie_already_in_the_library_is_not_downloaded_again(monkeypatch):
+    queued = _webhook_env(monkeypatch, radarr=FakeArr({}, [], has_file=True))
+
+    arr_service.trigger_webhook_sync({"media": {"media_type": "movie", "tmdbId": 55}})
+
+    assert queued == []
+
+
+def test_a_seerr_movie_that_breaks_the_downloader_is_closed_as_failed(monkeypatch):
+    from searchapp.arr import downloader_service
+
+    _webhook_env(monkeypatch, radarr=FakeArr({}, []))
+    monkeypatch.setattr(arr_service, "_enqueue_if_new", lambda *_a, **_k: True)
+    monkeypatch.setattr(arr_service, "_mark_downloading", lambda *_a: None)
+    failed = []
+    monkeypatch.setattr(arr_service, "_mark_failed", lambda item, error, *_a: failed.append((item["id"], error)))
+
+    def broken(_self, _item):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(downloader_service.ArrDownloaderService, "_process_movie", broken)
+
+    assert arr_service.trigger_webhook_sync({"media": {"media_type": "movie", "tmdbId": 55}}) == -1
+    assert failed == [(9, "boom")]
