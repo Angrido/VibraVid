@@ -19,6 +19,7 @@ import django
 django.setup()
 
 import pytest
+import requests
 from django.core.management import call_command
 from django.test import Client
 
@@ -30,6 +31,9 @@ AUDIO = {
     "movie:31": ["en"],
     "episode:701": ["it", "ja"],
     "episode:702": ["ja"],
+    "episode:710": ["it"],
+    "episode:711": ["ja"],
+    "movie:33": ["it"],
 }
 
 
@@ -51,6 +55,9 @@ class FakeSonarr:
     def get_series(self):
         return [{"id": 7, "title": "Zeta Show", "monitored": True, "statistics": {"episodeCount": 3, "episodeFileCount": 1}}]
 
+    def get_episodes_for_series(self, series_id):
+        return []
+
 
 class FakeRadarr:
     label = "Radarr"
@@ -66,6 +73,30 @@ class FakeRadarr:
 
     def get_movies(self):
         return [{"id": 31, "title": "Alpha Movie", "monitored": True, "hasFile": False, "isAvailable": True}]
+
+
+class UpcomingSonarr(FakeSonarr):
+    def get_series(self):
+        ended = {"id": 8, "title": "Ended Show", "monitored": True, "statistics": {"episodeCount": 2, "episodeFileCount": 2}}
+        muted = {"id": 9, "title": "Muted Show", "monitored": False, "statistics": {}}
+        return [{**super().get_series()[0], "nextAiring": "2999-01-01T20:00:00Z"}, ended, muted]
+
+    def get_episodes_for_series(self, series_id):
+        assert series_id == 7
+        future = {"hasFile": False, "monitored": True, "airDateUtc": "2999-01-01T20:00:00Z"}
+        return [
+            {**future, "id": 701, "seasonNumber": 1, "episodeNumber": 1, "airDateUtc": "2020-01-01T20:00:00Z"},
+            {**future, "id": 710, "seasonNumber": 2, "episodeNumber": 1},
+            {**future, "id": 711, "seasonNumber": 2, "episodeNumber": 2, "airDateUtc": None},
+            {**future, "id": 712, "seasonNumber": 2, "episodeNumber": 3, "monitored": False},
+            {**future, "id": 713, "seasonNumber": 0, "episodeNumber": 1},
+        ]
+
+
+class UpcomingRadarr(FakeRadarr):
+    def get_movies(self):
+        upcoming = {"id": 33, "title": "Soon Movie", "monitored": True, "hasFile": False, "isAvailable": False}
+        return [*super().get_movies(), upcoming, {**upcoming, "id": 34, "monitored": False}]
 
 
 class FakeApi:
@@ -107,6 +138,14 @@ def arr(monkeypatch):
 
 
 @pytest.fixture
+def upcoming(arr, monkeypatch):
+    clients = [UpcomingSonarr(), UpcomingRadarr()]
+    for module in (language_check, manual_service, library_service):
+        monkeypatch.setattr(module, "_build_clients", lambda cfg: tuple(clients))
+    return clients
+
+
+@pytest.fixture
 def client():
     return Client(HTTP_HOST="localhost")
 
@@ -124,7 +163,7 @@ def _verdicts():
     ("Show (ITA)", False, [], "available"),
 ])
 def test_verdict_looks_for_italian_audio(name, supported, codes, verdict):
-    assert language_check.verdict_for(name, supported, codes) == verdict
+    assert language_check.verdict_for({}, name, supported, codes) == verdict
 
 
 def test_checking_all_missing_records_every_movie_and_episode_without_downloading(arr):
@@ -190,7 +229,7 @@ def test_library_page_shows_the_result_and_a_check_button_on_missing_titles(clie
 
     page = " ".join(client.get("/arr/").content.decode().split())
 
-    assert "Check all missing" in page and "Automatic check" in page
+    assert "Check missing and upcoming" in page and "Automatic check" in page
     assert 'data-lib-check="series" data-lib-id="7"' in page
     assert 'data-lib-check="movie" data-lib-id="31"' in page
     assert "No Italian audio" in page and '<span class="cn-num">1/2</span>' in page
@@ -273,3 +312,107 @@ def test_title_without_a_provider_page_has_no_source(arr):
     assert language_check.start_check() is True
 
     assert language_check.title_summaries()["movie:31"]["source"] == {}
+
+
+RELEASED = {"movie:31": "absent", "episode:701": "available", "episode:702": "absent"}
+UPCOMING = {"movie:33": "available", "episode:710": "available", "episode:711": "absent"}
+
+
+def test_manual_check_covers_monitored_episodes_and_movies_that_are_not_out(arr, upcoming):
+    assert language_check.start_check() is True
+
+    assert _verdicts() == RELEASED | UPCOMING
+    assert arr == []
+
+
+def test_checking_one_upcoming_movie_checks_only_that_movie(upcoming):
+    language_check.start_check(movie_ids={33}, series_ids=set())
+
+    assert _verdicts() == {"movie:33": "available"}
+
+
+def test_an_upcoming_movie_that_radarr_also_lists_as_missing_is_checked_once(upcoming, monkeypatch):
+    listed = {"id": 33, "title": "Soon Movie", "path": "/movies/soon", "tags": []}
+    monkeypatch.setattr(upcoming[1], "get_all_missing", lambda: [listed])
+
+    language_check.start_check(movie_ids={33}, series_ids=set())
+
+    assert language_check.check_status()["total"] == 1
+
+
+def test_scheduled_check_skips_upcoming_titles_but_keeps_their_manual_results(upcoming):
+    language_check.record("episode:710", "serie:7", "absent", [], "x", upcoming=True)
+    language_check.record("episode:700", "serie:7", "absent", [], "x")
+
+    language_check.run_scheduled_check()
+
+    assert _verdicts() == RELEASED | {"episode:710": "absent"}
+
+
+def test_sonarr_failing_to_list_upcoming_episodes_keeps_their_results_and_still_checks_radarr(upcoming, monkeypatch):
+    def refuse():
+        raise requests.ConnectionError("refused")
+
+    monkeypatch.setattr(upcoming[0], "get_series", refuse)
+    language_check.record("episode:710", "serie:7", "absent", [], "x", upcoming=True)
+
+    language_check.start_check()
+
+    assert _verdicts() == RELEASED | {"movie:33": "available", "episode:710": "absent"}
+
+
+def test_upcoming_titles_have_a_check_button_in_the_library(client, upcoming, monkeypatch):
+    monkeypatch.setattr(upcoming[0], "get_series", lambda: UpcomingSonarr().get_series()[1:])
+    monkeypatch.setattr(upcoming[1], "get_movies", lambda: UpcomingRadarr().get_movies()[1:])
+
+    page = " ".join(client.get("/arr/").content.decode().split())
+
+    assert 'data-lib-check="movie" data-lib-id="33"' in page
+    assert 'data-lib-id="34"' not in page and 'data-lib-id="8"' not in page and 'data-lib-id="9"' not in page
+    assert 'id="lib-lang-all" >' in page
+
+
+@pytest.mark.parametrize(("series", "expected"), [
+    ({"nextAiring": "2999-01-01T20:00:00Z", "statistics": {"episodeCount": 2}}, True),
+    ({"statistics": {}}, True),
+    ({"statistics": {"episodeCount": 2}, "seasons": [{"seasonNumber": 2, "monitored": True, "statistics": {"totalEpisodeCount": 8}}]}, True),
+    ({"statistics": {"episodeCount": 2}, "seasons": [{"seasonNumber": 0, "monitored": True, "statistics": {"totalEpisodeCount": 8}}]}, False),
+    ({"statistics": {"episodeCount": 2}, "seasons": [{"seasonNumber": 2, "monitored": False, "statistics": {"totalEpisodeCount": 8}}]}, False),
+    ({"monitored": False, "nextAiring": "2999-01-01T20:00:00Z"}, False),
+])
+def test_series_with_dated_or_undated_future_episodes_can_be_checked(series, expected):
+    assert language_check.has_upcoming_episodes(series) is expected
+
+
+def test_future_episode_is_not_promised_in_italian_by_the_series_name_alone():
+    def verdict(**match):
+        return language_check.verdict_for(match, "Show (ITA)", False, [])
+
+    assert verdict(upcoming=True, episode=6) == "unknown"
+    assert verdict(upcoming=False, episode=6) == "available"
+    assert verdict(upcoming=True, episode=None) == "available"
+
+
+def test_future_episodes_not_on_a_provider_yet_do_not_lower_the_badge():
+    language_check.record("episode:701", "serie:7", "available", ["it"], "x")
+    language_check.record("episode:710", "serie:7", "not_found", [], "x", upcoming=True)
+    language_check.record("episode:810", "serie:8", "not_found", [], "x", upcoming=True)
+
+    summaries = language_check.title_summaries()
+
+    assert (summaries["serie:7"]["tone"], summaries["serie:7"]["count"]) == ("good", "")
+    assert summaries["serie:8"]["label"] == "Not on any provider"
+
+
+def test_complete_series_does_not_show_the_result_of_episodes_already_downloaded(client, upcoming, monkeypatch):
+    complete = {**UpcomingSonarr().get_series()[0], "statistics": {"episodeCount": 2, "episodeFileCount": 2}}
+    monkeypatch.setattr(upcoming[0], "get_series", lambda: [complete])
+    language_check.record("episode:701", "serie:7", "absent", [], "x")
+
+    assert 'data-lib-key="serie:7" data-lib-lang=""' in client.get("/arr/").content.decode()
+
+
+def test_old_manual_results_for_upcoming_titles_do_not_bring_the_schedule_forward():
+    language_check.record("episode:710", "serie:7", "absent", [], "x", upcoming=True)
+
+    assert language_check._checked_at(language_check.Min, upcoming=False) is None

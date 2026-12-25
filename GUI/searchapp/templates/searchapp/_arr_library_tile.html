@@ -13,7 +13,7 @@
 		<span class="cn-sub">{% if card.year %}<span class="cn-num">{{ card.year }}</span>{% endif %}{% if card.kind == "serie" %}{% if card.year %} · {% endif %}<span class="cn-num">{{ card.have }}/{{ card.aired }}</span> <span>episodes</span>{% elif card.runtime %}{% if card.year %} · {% endif %}<span class="cn-num">{{ card.runtime }}</span> <span>min</span>{% endif %}</span>
 	</span>
 </a>
-{% if card.missing %}
+{% if card.checkable %}
 	<div class="lib-lang">
 		<span class="cn-st lib-lang-st {% if card.lang.tone == 'good' %}is-done{% elif card.lang.tone == 'warn' %}is-warn{% elif card.lang.tone == 'bad' %}is-dead{% else %}is-wait{% endif %}" data-lib-lang-badge><span>{% if card.lang %}{{ card.lang.label }}{% else %}Not checked{% endif %}</span>{% if card.lang.count %} <span class="cn-num">{{ card.lang.count }}</span>{% endif %}</span>
 		<a class="lib-lang-src" data-lib-source target="_blank" rel="noopener noreferrer"{% if card.lang.source.url %} href="{{ card.lang.source.url }}" aria-label="Open on the provider: {{ card.lang.source.provider }}"{% else %} hidden{% endif %}>Open on the provider</a>

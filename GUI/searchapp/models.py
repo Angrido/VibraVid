@@ -205,6 +205,7 @@ class ArrLanguageCheck(models.Model):
     languages = models.JSONField(default=list, blank=True)
     provider = models.CharField(max_length=100, blank=True, default="")
     source_url = models.CharField(max_length=500, blank=True, default="")
+    upcoming = models.BooleanField(default=False)
     checked_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):

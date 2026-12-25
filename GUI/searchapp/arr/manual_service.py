@@ -12,6 +12,7 @@ from .arr_service import (
     _build_clients,
     _dedup_key,
     _enqueue_if_new,
+    _episode_has_aired,
     _extract_provider_from_tags,
     _load_arr_config,
     automatic_downloads_enabled,
@@ -31,14 +32,21 @@ class ArrNotConfigured(Exception):
     pass
 
 
-def _missing_items(cfg: dict, sonarr, radarr) -> list[dict]:
-    processor = ArrProcessorService(
+def _processor(cfg: dict, sonarr, radarr) -> ArrProcessorService:
+    return ArrProcessorService(
         sonarr=sonarr,
         radarr=radarr,
         tags_mode=cfg.get("tags_mode", "BLACKLIST"),
         active_tag_ids=cfg.get("active_tag_ids", []),
     )
-    return processor.get_missing_items()
+
+
+def _missing_items(cfg: dict, sonarr, radarr) -> list[dict]:
+    return _processor(cfg, sonarr, radarr).get_missing_items()
+
+
+def is_upcoming_movie(movie: dict) -> bool:
+    return not movie.get("hasFile") and not movie.get("isAvailable", True)
 
 
 def _queue_states(keys: list[str]) -> dict[str, dict[str, str]]:
@@ -217,6 +225,7 @@ def find_on_provider(movie_id: int | None = None, episode_id: int | None = None)
             "episode": None,
             "series_only": None if payload else downloader.series_only_match,
             "searched": downloader.searched_providers,
+            "upcoming": is_upcoming_movie(movie),
         }
 
     if not sonarr:
@@ -245,4 +254,5 @@ def find_on_provider(movie_id: int | None = None, episode_id: int | None = None)
         "series_only": None,
         "searched": downloader.searched_providers,
         "series_id": series["id"],
+        "upcoming": not episode.get("hasFile") and not _episode_has_aired(episode),
     }
