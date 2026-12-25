@@ -132,13 +132,13 @@
 									{% if item.failure_reason %}<span class="cn-s">{{ item.failure_reason }}</span>{% endif %}
 								</td>
 
-								<td>
+								<td class="is-inline">
 									<b class="cn-caps">{{ item.arr_source }}</b>
 									<span class="cn-s">{{ item.get_sync_source_display }}</span>
 									<span class="cn-s">ARR {{ item.arr_id }}{% if item.episode_id %} · ep {{ item.episode_id }}{% endif %}</span>
 								</td>
 
-								<td>
+								<td class="is-inline">
 									<code class="cn-key">{{ entry.dedup_key }}</code>
 									<span class="cn-s">TMDB {{ item.tmdb_id|default:"—" }} · TVDB {{ item.tvdb_id|default:"—" }}</span>
 								</td>

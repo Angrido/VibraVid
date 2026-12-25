@@ -18,7 +18,7 @@
 		</div>
 		<div class="cn-big"><span class="cn-v">{{ items|length }}</span><span class="cn-k">Watched</span></div>
 		<div class="cn-big"><span class="cn-v" id="cn-watch-auto">{{ auto_count }}</span><span class="cn-k">Automatic</span></div>
-		<form action="{% url 'set_watchlist_polling_interval' %}" method="post" class="cn-fgroup" id="cn-watch-interval">
+		<form action="{% url 'set_watchlist_polling_interval' %}" method="post" class="cn-fgroup">
 			{% csrf_token %}
 			<label class="cn-tag" for="cn-watch-every">Check every</label>
 			<select name="poll_interval" class="cn-mini" id="cn-watch-every">
@@ -161,6 +161,7 @@
             paintAuto(form);
             status.textContent = "Saving…";
             const mine = latest = latest.then(async () => {
+                if (latest !== mine) return;
                 const sent = readChoice(form);
                 try {
                     const {item} = await save(form);
