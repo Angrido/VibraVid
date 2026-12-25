@@ -37,7 +37,7 @@
 		<section class="lib-langbar" aria-labelledby="lib-lang-h">
 			<div class="lib-langbar-txt">
 				<h2 class="cn-tag" id="lib-lang-h">Italian audio check</h2>
-				<p class="lib-langbar-note">Checks which audio languages the providers offer for what is missing. It never starts a download.</p>
+				<p class="lib-langbar-note">Checks which audio languages the providers offer for what is missing or not out yet. It never starts a download. The automatic check covers only what Sonarr and Radarr list as missing.</p>
 				<p class="lib-langbar-status" id="lib-lang-status" role="status" aria-live="polite"
 				   data-running="{{ language.running|yesno:'1,' }}" data-done="{{ language.done }}" data-total="{{ language.total }}">
 					{% if language.running %}Checking {{ language.done }} of {{ language.total }}…{% elif language.last_checked %}<span>Last check</span> <time class="cn-num" data-lib-ts="{{ language.last_checked }}"></time>{% else %}Never checked yet.{% endif %}
@@ -52,7 +52,7 @@
 						{% endfor %}
 					</select>
 				</div>
-				<button class="cn-cta" type="button" id="lib-lang-all" {% if not missing_episodes and not missing_movies %}disabled{% endif %}>Check all missing</button>
+				<button class="cn-cta" type="button" id="lib-lang-all" {% if not checkable %}disabled{% endif %}>Check missing and upcoming</button>
 			</div>
 		</section>
 

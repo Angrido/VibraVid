@@ -10,7 +10,7 @@ from django.db.models import Count
 
 from .arr_service import _build_clients, _load_arr_config
 from .clients._base import connection_problem
-from .language_check import movie_key, serie_key
+from .language_check import has_upcoming_episodes, movie_key, serie_key
 from .manual_service import NOT_QUEUED, ArrNotConfigured, _queue_states
 from .processor_service import poster_url
 
@@ -50,6 +50,7 @@ def _series_card(series: dict) -> dict[str, Any]:
         "have": have,
         "aired": aired,
         "missing": missing,
+        "checkable": bool(missing) or has_upcoming_episodes(series),
         "percent": _percent(have, aired),
         "size": stats.get("sizeOnDisk", 0),
         "state": state,
@@ -76,6 +77,7 @@ def _movie_card(movie: dict) -> dict[str, Any]:
         "runtime": movie.get("runtime") or 0,
         "size": movie.get("sizeOnDisk", 0),
         "missing": int(state == "missing"),
+        "checkable": state in ("missing", "unaired"),
         "state": state,
     }
 
@@ -106,6 +108,7 @@ def scan_library() -> dict[str, Any]:
         "movies": movies,
         "missing_episodes": sum(card["missing"] for card in series),
         "missing_movies": sum(card["missing"] for card in movies),
+        "checkable": any(card["checkable"] for card in series + movies),
     }
 
 

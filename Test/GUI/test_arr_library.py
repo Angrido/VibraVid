@@ -185,6 +185,14 @@ def test_movie_page_offers_download_for_a_missing_movie(client, arr):
     assert 'data-am-movie="31"' in page and "Select for download" in page
 
 
+def test_upcoming_episodes_and_movies_can_be_checked_but_not_picked(client, arr):
+    series, movie = client.get("/arr/series/7/").content.decode(), client.get("/arr/movie/33/").content.decode()
+
+    assert 'data-am-check-episode="801"' in series and 'data-am-episode="801"' not in series
+    assert 'data-am-check-movie="33"' in movie and "data-am-movie=" not in movie
+    assert 'data-am-check-episode="704"' not in series
+
+
 def test_unknown_title_is_not_found(client, arr):
     assert client.get("/arr/series/99/").status_code == 404
     assert client.get("/arr/movie/99/").status_code == 404
