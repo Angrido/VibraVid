@@ -15,6 +15,8 @@
 		<p>Episodes and movies that Sonarr and Radarr are still waiting for. Nothing downloads on its own: pick what you want, check its languages, then download.</p>
 	</div>
 
+	{% include "searchapp/_library_nav.html" with section="missing" %}
+
 	{% if not configured %}
 		<div class="am-state">
 			<h2>Sonarr and Radarr are not connected</h2>
@@ -28,12 +30,11 @@
 			<a class="cn-cta" href="{% url 'arr_missing' %}">Scan again</a>
 		</div>
 	{% else %}
-		<div class="cn-slab am-slab">
+		<div class="cn-slab">
 			<div class="cn-big"><span class="cn-v">{{ episode_total }}</span><span class="cn-k">Episodes</span></div>
 			<div class="cn-big"><span class="cn-v">{{ series|length }}</span><span class="cn-k">Series</span></div>
 			<div class="cn-big"><span class="cn-v">{{ movies|length }}</span><span class="cn-k">Movies</span></div>
-			<span class="am-slab-actions">
-				<a class="cn-cta is-ghost" href="{% url 'arr_stack' %}">ARR Queue</a>
+			<span class="cn-slab-acts">
 				<a class="cn-cta is-ghost" href="{% url 'arr_missing' %}">Scan again</a>
 			</span>
 		</div>

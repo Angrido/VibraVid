@@ -10,7 +10,7 @@ from django.db.models import Count
 
 from .arr_service import _build_clients, _load_arr_config
 from .clients._base import connection_problem
-from .language_check import movie_key, serie_key
+from .language_check import has_upcoming_episodes, movie_key, serie_key
 from .manual_service import NOT_QUEUED, ArrNotConfigured, _queue_states
 from .processor_service import poster_url
 
@@ -50,6 +50,7 @@ def _series_card(series: dict) -> dict[str, Any]:
         "have": have,
         "aired": aired,
         "missing": missing,
+        "checkable": bool(missing) or has_upcoming_episodes(series),
         "percent": _percent(have, aired),
         "size": stats.get("sizeOnDisk", 0),
         "state": state,
@@ -76,6 +77,7 @@ def _movie_card(movie: dict) -> dict[str, Any]:
         "runtime": movie.get("runtime") or 0,
         "size": movie.get("sizeOnDisk", 0),
         "missing": int(state == "missing"),
+        "checkable": state in ("missing", "unaired"),
         "state": state,
     }
 
@@ -106,6 +108,7 @@ def scan_library() -> dict[str, Any]:
         "movies": movies,
         "missing_episodes": sum(card["missing"] for card in series),
         "missing_movies": sum(card["missing"] for card in movies),
+        "checkable": any(card["checkable"] for card in series + movies),
     }
 
 
@@ -170,7 +173,7 @@ def series_detail(series_id: int) -> dict[str, Any]:
         season = seasons.setdefault(number, {"number": number, "episodes": [], "have": 0, "missing": 0})
         state = _episode_state(episode, monitored, now)
         queued = NOT_QUEUED if state == "complete" else queue[keys[episode["id"]]]
-        pickable = state == "missing" and number > 0
+        pickable = state in ("missing", "unaired") and number > 0
         season["episodes"].append(
             {
                 "id": episode["id"],
@@ -192,7 +195,7 @@ def series_detail(series_id: int) -> dict[str, Any]:
     for season in ordered:
         season["total"] = len(season["episodes"])
         season["percent"] = _percent(season["have"], season["total"])
-        season["selectable"] = sum(e["selectable"] for e in season["episodes"])
+        season["selectable"] = sum(e["selectable"] and e["state"] == "missing" for e in season["episodes"])
         season["open"] = bool(season["missing"])
     if ordered and not any(season["open"] for season in ordered):
         ordered[0]["open"] = True
@@ -214,5 +217,5 @@ def movie_detail(movie_id: int) -> dict[str, Any]:
     queued = NOT_QUEUED if card["state"] == "complete" else _queue_states([key])[key]
     return {
         "item": {**card, **_details(movie), "queue": queued["state"], "reason": queued["reason"], "queue_key": key},
-        "selectable": card["state"] == "missing" and queued["state"] not in BUSY_QUEUE_STATES,
+        "selectable": card["state"] in ("missing", "unaired") and queued["state"] not in BUSY_QUEUE_STATES,
     }

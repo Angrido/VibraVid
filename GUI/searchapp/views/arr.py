@@ -733,7 +733,8 @@ def _record_check(movie_id: int | None, match: dict, verdict: str, codes: list[s
         title_key, media_key = language_check.serie_key(match["series_id"]), language_check.episode_key(match["episode_id"])
     else:
         return
-    language_check.record(media_key, title_key, verdict, codes, match.get("provider") or "", match.get("url") or "")
+    language_check.record(media_key, title_key, verdict, codes, match.get("provider") or "", match.get("url") or "",
+                          upcoming=match.get("upcoming", False))
 
 
 @require_http_methods(["POST"])
@@ -778,7 +779,7 @@ def arr_missing_check(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"status": "error", "message": "Unable to check languages right now. Retry in a moment."}, status=502)
 
     codes = [language["code"] for language in report["audio_languages"]]
-    _record_check(movie_id, match, language_check.verdict_for(item.name or "", report["audio_supported"], codes), codes)
+    _record_check(movie_id, match, language_check.verdict_for(match, item.name or "", report["audio_supported"], codes), codes)
     wanted = configured_audio_languages()
     for language in report["audio_languages"]:
         language["wanted"] = any(matches_audio_language([language["code"]], w["code"]) for w in wanted)
@@ -846,13 +847,15 @@ def arr_language_check_interval(request: HttpRequest) -> JsonResponse:
 
 @require_http_methods(["GET"])
 def arr_library(request: HttpRequest) -> HttpResponse:
-    from ..arr.language_check import INTERVAL_HOURS, check_status
+    from ..arr.language_check import INTERVAL_HOURS, check_status, title_summaries
     from ..arr.library_service import scan_library, title_activity
 
     library = scan_library()
     language = check_status()
+    upcoming = title_summaries(only_upcoming=True)
     for card in library["series"] + library["movies"]:
-        card["lang"] = language["titles"].get(f"{card['kind']}:{card['id']}") if card["missing"] else None
+        summaries = language["titles"] if card["missing"] or card["kind"] == "movie" else upcoming
+        card["lang"] = summaries.get(f"{card['kind']}:{card['id']}") if card["checkable"] else None
     return render(request, "searchapp/cinema_arr_library.html", {
         "nav_active": "arr", "language": language, "interval_choices": INTERVAL_HOURS,
         "activity": title_activity(), **library,

@@ -17,10 +17,8 @@
 		<p>
 			<span id="cn-count">{{ results|length }}</span> result{{ results|length|pluralize }}
 			{% if is_global %}across all providers{% elif selected_site %}from {{ selected_site|provider }}{% endif %}
-			{% if not tmdb_available %}
-				· TMDB covers aren't active: set <code>TMDB_API_KEY</code> in the environment and recreate the container
-			{% endif %}
 		</p>
+		{% if not tmdb_available %}<p class="cn-page-note">TMDB covers aren't active: set <code>TMDB_API_KEY</code> in the environment and recreate the container</p>{% endif %}
 	</div>
 
 	<form action="{% url 'search' %}" method="get" class="cn-row cn-reseek" role="search">
@@ -32,7 +30,7 @@
 			<input type="hidden" name="audio_language" value="{{ audio_language_config.selection }}">
 			<button class="cn-cta" type="submit">Search</button>
 		</div>
-		<a class="cn-cta is-ghost" href="{% url 'search_page' %}">Change scope</a>
+		<a class="cn-cta is-ghost" href="{% url 'search_page' %}?query={{ query|urlencode }}">Change scope</a>
 	</form>
 
 	{% for m in messages %}
@@ -80,7 +78,18 @@
 
 					<div class="cn-poster">
 						<span class="cn-flag cn-st is-type">{{ result.display_type }}</span>
-						{% if result.year %}<span class="cn-ring">{{ result.year }}</span>{% endif %}
+					{% if result.media_kind != "book" %}
+						<form class="cn-poster-act" action="{% url 'add_to_watchlist' %}" method="post">
+							{% csrf_token %}
+							<input type="hidden" name="source_alias" value="{{ result.source_alias }}">
+							<input type="hidden" name="item_payload" value="{{ result.payload_json }}">
+							<input type="hidden" name="search_query" value="{{ query }}">
+							<input type="hidden" name="search_site" value="{{ result.source_alias }}">
+							<button class="cn-poster-btn" type="submit" title="Add to watchlist" aria-label="Add to watchlist">
+								<svg class="cn-ico is-sm" aria-hidden="true"><use href="#i-bookmark"/></svg>
+							</button>
+						</form>
+					{% endif %}
 						{% if result.bg_image_url %}
 							<img id="cn-poster-{{ forloop.counter }}" src="{{ result.bg_image_url }}"
 							     alt="" loading="lazy" decoding="async" onerror="this.remove()">
@@ -94,7 +103,7 @@
 
 					<div class="cn-tile-body">
 						<span class="cn-cap" id="cn-cap-{{ forloop.counter }}">{{ result.display_title }}</span>
-						<span class="cn-sub">{{ result.source_alias|provider }}{% if is_global %} · {{ result.display_type }}{% endif %}</span>
+						<span class="cn-sub">{{ result.source_alias|provider }}{% if result.year %} · <span class="cn-num">{{ result.year }}</span>{% endif %}</span>
 						{% if result.availability %}<span class="cn-avail">{{ result.availability }}</span>{% endif %}
 						{% if result.catalog_language %}<span class="cn-sub" title="Provider catalog language, not verified audio">Catalog: {{ result.catalog_language|upper }}</span>{% endif %}
 					</div>
@@ -139,19 +148,6 @@
 								<svg class="cn-ico is-sm" aria-hidden="true"><use href="#i-layers"/></svg>Episodes
 							</button>
 						{% endif %}
-
-						{% if result.media_kind != "book" %}
-							<form action="{% url 'add_to_watchlist' %}" method="post">
-								{% csrf_token %}
-								<input type="hidden" name="source_alias" value="{{ result.source_alias }}">
-								<input type="hidden" name="item_payload" value="{{ result.payload_json }}">
-								<input type="hidden" name="search_query" value="{{ query }}">
-								<input type="hidden" name="search_site" value="{{ result.source_alias }}">
-								<button class="cn-mini is-icon" type="submit" title="Add to watchlist" aria-label="Add to watchlist">
-									<svg class="cn-ico is-sm" aria-hidden="true"><use href="#i-bookmark"/></svg>
-								</button>
-							</form>
-						{% endif %}
 						</div>
 					</div>
 				</article>
@@ -173,7 +169,7 @@
 			<svg class="cn-ico is-lg" aria-hidden="true"><use href="#i-search"/></svg>
 			<b>No results for <q data-no-tr>{{ query }}</q></b>
 			<span>Try fewer words, or search on another provider.</span>
-			<a class="cn-cta is-ghost" href="{% url 'search_page' %}">Back to search</a>
+			<a class="cn-cta is-ghost" href="{% url 'search_page' %}?query={{ query|urlencode }}">Back to search</a>
 		</div>
 	{% endif %}
 </div>

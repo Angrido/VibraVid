@@ -1,4 +1,5 @@
 {% extends "searchapp/cinema_base.html" %}
+{% load cinema_extras %}
 
 {% block title %}Downloads — VibraVid{% endblock %}
 
@@ -39,6 +40,8 @@
 
 <p class="cn-msg is-bad" id="cn-dl-offline" role="alert" hidden>Can't reach VibraVid right now. The list below may be out of date; retrying automatically.</p>
 
+<p class="cn-sr" id="cn-dl-announce" role="status" data-no-tr></p>
+
 <section class="cn-strip" aria-labelledby="cn-h-now">
 	<div class="cn-strip-hd">
 		<h2 id="cn-h-now">Now</h2><span class="cn-n" id="cn-n-active">0</span>
@@ -48,8 +51,6 @@
 	</div>
 	{# Not a live region: rows change every second. Starts and ends are announced in #cn-dl-announce. #}
 	<div class="cn-lines" id="cn-reel-active" aria-busy="true"><div class="cn-skel" aria-hidden="true"></div></div>
-	<p class="cn-empty" id="cn-empty-active" hidden>No downloads running.</p>
-	<p class="cn-sr" id="cn-dl-announce" role="status" data-no-tr></p>
 </section>
 
 <section class="cn-strip cn-manual-section" id="cn-manual-section" hidden aria-labelledby="cn-h-tracks">
@@ -57,13 +58,12 @@
 	<div id="cn-manual-requests"></div>
 </section>
 
-<section class="cn-strip" aria-labelledby="cn-h-queue">
+<section class="cn-strip" aria-labelledby="cn-h-queue" hidden>
 	<div class="cn-strip-hd">
 		<h2 id="cn-h-queue">Queued</h2><span class="cn-n" id="cn-n-queue">0</span>
 		<button class="cn-more" type="button" id="cn-clear-queue" hidden>Clear queued</button>
 	</div>
 	<div class="cn-reel" id="cn-reel-queue" tabindex="0" aria-labelledby="cn-h-queue"></div>
-	<p class="cn-empty" id="cn-empty-queue" hidden>Queue is empty.</p>
 </section>
 
 <section class="cn-strip" aria-labelledby="cn-h-watch">
@@ -84,11 +84,11 @@
 						<div class="cn-poster-fill">
 							<div class="cn-rule"></div>
 							<div class="cn-ptitle">{{ item.name }}</div>
-							<div class="cn-pmeta">{{ item.site }}</div>
+							<div class="cn-pmeta">{{ item.site|provider }}</div>
 						</div>
 					</div>
 					<span class="cn-cap">{{ item.name }}</span>
-					<span class="cn-sub">{{ item.site }}</span>
+					<span class="cn-sub">{{ item.site|provider }}</span>
 				</a>
 			{% endfor %}
 		</div>
@@ -126,6 +126,8 @@
 	var esc = CN.esc, titleize = CN.titleize, duotone = CN.duotone, pct = CN.pct;
 	var posterCache = {};
 
+	function fail(message) { CN.toast(message, { bad: true }); }
+
 	function statusLabel(status) {
 		var key = String(status || "").toLowerCase();
 		if (key.indexOf("cancelling") === 0) return "Stopping...";
@@ -159,7 +161,7 @@
 				'<div class="cn-poster-fill">' +
 					'<div class="cn-rule"' + (opts.ruleColor ? ' style="background:' + opts.ruleColor + '"' : "") + '></div>' +
 					'<div class="cn-ptitle">' + esc(titleize(opts.posterTitle || item.title || item.name)) + '</div>' +
-					'<div class="cn-pmeta">' + esc(opts.posterMeta || item.site) + '</div>' +
+					'<div class="cn-pmeta">' + esc(opts.posterMeta || item.site_label) + '</div>' +
 				'</div>' +
 				(opts.bar || "") +
 			'</div>';
@@ -247,7 +249,7 @@
 
 	function factsText(item) {
 		var elapsed = elapsedText(item.start_time);
-		return [item.site, elapsed && t("{time} elapsed").replace("{time}", elapsed)].filter(Boolean).join(" · ");
+		return [item.site_label, elapsed && t("{time} elapsed").replace("{time}", elapsed)].filter(Boolean).join(" · ");
 	}
 	function streamsText(item) {
 		var tasks = item.tasks || {};
@@ -338,7 +340,8 @@
 		reelPatch(reel, rows);
 		reel.removeAttribute("aria-busy");
 		reel.hidden = rows.length === 0;
-		document.getElementById(emptyId).hidden = rows.length > 0;
+		if (emptyId) document.getElementById(emptyId).hidden = rows.length > 0;
+		else reel.closest(".cn-strip").hidden = rows.length === 0;
 		document.getElementById(countId).textContent = rows.length;
 	}
 
@@ -434,7 +437,7 @@
 		node.innerHTML = html;
 	}
 
-	function renderHero(active) {
+	function renderHero(active, queued) {
 		var prog = document.getElementById("cn-hero-prog");
 		var stop = document.getElementById("cn-hero-stop");
 		var kick = document.getElementById("cn-hero-kicker");
@@ -442,7 +445,8 @@
 
 		if (!active.length) {
 			heroId = null;
-			setHTML(document.getElementById("cn-hero-title"), 'Nothing running<em id="cn-hero-sub">Queue is empty</em>');
+			setHTML(document.getElementById("cn-hero-title"), 'Nothing running<em id="cn-hero-sub">' +
+				(queued ? t("{n} waiting in the queue").replace("{n}", queued) : "Queue is empty") + "</em>");
 			setHTML(kick, '<span class="cn-st is-wait">Idle</span>');
 			prog.hidden = true;
 			stop.hidden = true;
@@ -462,7 +466,7 @@
 
 		setHTML(kick,
 			'<span class="cn-st is-run"><span class="cn-eq" aria-hidden="true"><i></i><i></i><i></i></span>' + esc(statusLabel(d.status)) + "</span>" +
-			'<span class="cn-tag">' + esc(d.site) +
+			'<span class="cn-tag">' + esc(d.site_label) +
 			(d.is_anime ? " · anime" : "") + "</span>");
 
 		setHTML(document.getElementById("cn-hero-title"), heroTitle(d));
@@ -502,7 +506,7 @@
             delete pendingStops[downloadId];
             button.disabled = false;
             button.textContent = "Retry stop";
-            window.alert(error.message);
+            fail(error.message);
         });
     }
 
@@ -523,7 +527,7 @@
                 button.disabled = true;
                 CN.fetchJSON(url, { method: "POST", headers: { "X-CSRFToken": CSRF } })
                     .then(refreshNow)
-                    .catch(function (error) { window.alert(error.status === 401 ? error.message : "Action failed. Please retry."); })
+                    .catch(function (error) { fail(error.status === 401 ? error.message : "Action failed. Please retry."); })
                     .finally(function () { button.disabled = false; });
             });
         });
@@ -558,7 +562,7 @@
 			})
 			.catch(function (error) {
 				btn.disabled = false;
-				window.alert(t(error.message));
+				fail(error.message);
 			});
 	});
 
@@ -651,14 +655,14 @@
         var container = button.closest(".cn-manual-request");
         var selected = Array.from(container.querySelectorAll('input[type="checkbox"]:checked'))
             .map(function (input) { return Number(input.value); });
-        if (!selected.length) { window.alert("Select at least one track."); return; }
+        if (!selected.length) { fail("Select at least one track."); return; }
         button.disabled = true;
         queuePost(URL_CONFIRM_TRACKS, {
             download_id: container.dataset.downloadId,
             token: container.dataset.token,
             selected: selected
         }).then(refreshNow).catch(function (error) {
-            window.alert(error.message);
+            fail(error.message);
             button.disabled = false;
         });
     });
@@ -703,12 +707,12 @@
 
 				document.getElementById("cn-stop-all").hidden = active.length === 0;
 				document.getElementById("cn-clear-history").hidden = hist.length === 0;
-				renderHero(active);
+				renderHero(active, queue.length);
 				var badge = document.getElementById("cn-nav-active");
 				badge.textContent = active.length;
 				badge.hidden = !active.length;
 
-				fill("cn-reel-active", "cn-empty-active", "cn-n-active", active.map(function (d, i) {
+				fill("cn-reel-active", null, "cn-n-active", active.map(function (d, i) {
 					var p = pct(d.progress);
 					var status = d.status || "Running";
 					d.pctText = p.toFixed(0);
@@ -749,7 +753,7 @@
 					};
 				}));
 
-				fill("cn-reel-queue", "cn-empty-queue", "cn-n-queue", queue.map(function (d, i) {
+				fill("cn-reel-queue", null, "cn-n-queue", queue.map(function (d, i) {
 					var place = "#" + (i + 1);
 					var queuedId = d.parent_id || d.id;
 					var removable = !active.some(function (item) { return item.id === queuedId; });
@@ -762,7 +766,7 @@
 								ruleColor: "var(--cn-cool)",
 								posterMeta: d.season ? "S" + d.season : d.type,
 								cap: d.title,
-								sub: d.site,
+								sub: d.site_label,
 								action: d.id
 									? '<button class="cn-mini cn-tile-act" type="button" data-remove-queued="' +
 										esc(queuedId) + '" ' + (removable ? '' : 'disabled ') + '>' + (d.parent_id ? 'Remove season' : 'Remove') + '</button>'
@@ -780,7 +784,7 @@
 
 				fill("cn-reel-hist", "cn-empty-hist", "cn-n-hist", hist.slice(0, 20).map(function (d, i) {
 					var e = outcome(d);
-					var sub = e.note ? (d.site ? d.site + " · " + e.note : e.note) : d.site;
+					var sub = e.note ? (d.site_label ? d.site_label + " · " + e.note : e.note) : d.site_label;
 					return {
 						id: tileId(d, "h", i) + ":" + (d.start_time || i),
 						sig: e.label + "|" + sub + "|" + JSON.stringify(d.selected_tracks || []),
@@ -788,7 +792,7 @@
 							return tile(d, {
 								flag: '<span class="cn-flag cn-st ' + e.badge + '">' + e.label + "</span>",
 								ruleColor: e.rule,
-								posterMeta: d.site,
+								posterMeta: d.site_label,
 								cap: d.title,
 								sub: sub,
                                 trackInfo: selectedTrackFacts(d),

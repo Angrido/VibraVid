@@ -19,6 +19,7 @@ import django
 django.setup()
 
 import pytest
+import requests
 from django.core.management import call_command
 from django.test import Client
 
@@ -26,10 +27,17 @@ from searchapp.arr import manual_service
 from searchapp.models import ArrMediaRequest, ArrProcessingQueue
 
 
+def _not_found():
+    response = requests.Response()
+    response.status_code = 404
+    return requests.HTTPError(response=response)
+
+
 class FakeSonarr:
     label = "Sonarr"
 
     problem = ""
+    tags: list[int] = []
 
     def connection_problem(self):
         return self.problem
@@ -51,6 +59,22 @@ class FakeSonarr:
             {"id": 799, "title": "Special", "seasonNumber": 0, "episodeNumber": 1, "series": series},
         ]
 
+    def get_episode(self, episode_id):
+        episodes = {
+            710: {"title": "Early", "seasonNumber": 2, "episodeNumber": 1},
+            711: {"title": "Owned", "seasonNumber": 2, "episodeNumber": 2, "hasFile": True},
+            712: {"title": "Muted", "seasonNumber": 2, "episodeNumber": 3, "monitored": False},
+        }
+        if episode_id not in episodes:
+            raise _not_found()
+        return {"id": episode_id, "seriesId": 7, "airDateUtc": "2999-01-01T20:00:00Z", **episodes[episode_id]}
+
+    def get_episodes_for_series(self, series_id):
+        return [self.get_episode(episode_id) for episode_id in (710, 711, 712)]
+
+    def get_series_by_id(self, series_id):
+        return {"id": 7, "title": "Zeta Show", "path": "/tv/zeta", "tags": self.tags, "tmdbId": 70, "monitored": True}
+
 
 class FakeRadarr:
     label = "Radarr"
@@ -66,6 +90,11 @@ class FakeRadarr:
             "id": 31, "title": "Alpha Movie", "year": 2021, "path": "/movies/alpha", "tags": [], "tmdbId": 310,
             "images": [{"coverType": "poster", "remoteUrl": "javascript:alert(1)"}],
         }]
+
+    def get_movie_by_id(self, movie_id):
+        if movie_id != 33:
+            raise _not_found()
+        return {"id": 33, "title": "Soon Movie", "path": "/movies/soon", "tags": [], "tmdbId": 330, "isAvailable": False}
 
 
 @pytest.fixture(autouse=True)
@@ -142,6 +171,40 @@ def test_selecting_an_item_already_in_the_queue_does_not_download_it_twice(arr):
 
     assert result == {"queued": 0, "skipped": 1, "gone": 0}
     assert started == []
+
+
+def test_an_episode_and_a_movie_picked_before_their_release_date_are_downloaded(arr):
+    _, started = arr
+
+    result = manual_service.start_selected_downloads(movie_ids={33}, episode_ids={702, 710})
+
+    assert result == {"queued": 3, "skipped": 0, "gone": 0}
+    assert {(item["id"], episode and episode["id"]) for item, _, episode in started} == {(7, 702), (7, 710), (33, None)}
+    early = next(item for item, _, episode in started if episode and episode["id"] == 710)
+    assert (early["path"], early["tmdbId"]) == ("/tv/zeta", 70)
+
+
+def test_a_picked_episode_that_has_a_file_or_is_not_monitored_is_not_downloaded(arr):
+    assert manual_service.start_selected_downloads(set(), {711, 712}) == {"queued": 0, "skipped": 0, "gone": 2}
+
+
+def test_picked_episodes_are_still_queued_when_radarr_does_not_answer(arr, monkeypatch):
+    def refuse(*_):
+        raise requests.ConnectionError("refused")
+
+    clients, _ = arr
+    monkeypatch.setattr(clients["radarr"], "get_all_missing", refuse)
+    monkeypatch.setattr(clients["radarr"], "get_movie_by_id", refuse)
+
+    assert manual_service.start_selected_downloads({31}, {702, 710}) == {"queued": 2, "skipped": 0, "gone": 1}
+
+
+def test_a_series_on_hold_is_not_downloaded_before_its_release_date(arr, monkeypatch):
+    clients, _ = arr
+    monkeypatch.setattr(clients["sonarr"], "tags", [5])
+    monkeypatch.setattr(clients["sonarr"], "get_tags_map", lambda: {5: "hold"})
+
+    assert manual_service.start_selected_downloads(set(), {710})["queued"] == 0
 
 
 @pytest.fixture
@@ -321,8 +384,6 @@ def test_states_endpoint_shows_imported_when_sonarr_or_radarr_has_the_file(clien
 
 
 def test_states_endpoint_keeps_the_queue_state_when_arr_does_not_answer(client, monkeypatch):
-    import requests
-
     broken = FilesOnArr(requests.ConnectionError("refused"))
     monkeypatch.setattr(manual_service, "_load_arr_config", lambda: {})
     monkeypatch.setattr(manual_service, "_build_clients", lambda cfg: (broken, broken))

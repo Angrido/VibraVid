@@ -1,4 +1,5 @@
 {% extends "searchapp/cinema_base.html" %}
+{% load cinema_extras %}
 
 {% block title %}Watchlist — VibraVid{% endblock %}
 
@@ -16,20 +17,16 @@
 			<span class="cn-k">With news</span>
 		</div>
 		<div class="cn-big"><span class="cn-v">{{ items|length }}</span><span class="cn-k">Watched</span></div>
-		<div class="cn-big"><span class="cn-v">{{ auto_count }}</span><span class="cn-k">Automatic</span></div>
-		<div class="cn-big">
-			<span class="cn-v">{{ interval_minutes }}<small> min</small></span>
-			<span class="cn-k">Between checks</span>
-			<form action="{% url 'set_watchlist_polling_interval' %}" method="post" class="cn-watch-interval">
-				{% csrf_token %}
-				<select name="poll_interval" class="cn-mini" aria-label="Time between watchlist checks">
-					{% for option in interval_options %}
-					<option value="{{ option.seconds }}" {% if option.minutes == interval_minutes %}selected{% endif %}>{{ option.minutes }} min</option>
-					{% endfor %}
-				</select>
-				<button type="submit" class="cn-mini">Save interval</button>
-			</form>
-		</div>
+		<div class="cn-big"><span class="cn-v" id="cn-watch-auto">{{ auto_count }}</span><span class="cn-k">Automatic</span></div>
+		<form action="{% url 'set_watchlist_polling_interval' %}" method="post" class="cn-fgroup">
+			{% csrf_token %}
+			<label class="cn-tag" for="cn-watch-every">Check every</label>
+			<select name="poll_interval" class="cn-mini" id="cn-watch-every">
+				{% for option in interval_options %}
+				<option value="{{ option.seconds }}" {% if option.minutes == interval_minutes %}selected{% endif %}{% if not option.selectable %} disabled{% endif %}>{% if option.hours %}{{ option.hours }} h{% else %}{{ option.minutes }} min{% endif %}</option>
+				{% endfor %}
+			</select>
+		</form>
 		<div class="cn-slab-acts">
 			<a class="cn-cta is-ghost" href="{% url 'search_page' %}">
 				<svg class="cn-ico is-sm" aria-hidden="true"><use href="#i-plus"/></svg>Add from search
@@ -60,7 +57,7 @@
 					<span class="cn-grow">
 						<span class="cn-t" id="cn-watch-{{ item.id }}">{{ item.name }}</span>
 						<span class="cn-s">
-							{{ item.site }}
+							{{ item.site|provider }}
 							{% if item.is_movie %}· movie{% elif item.seasons %}· {{ item.seasons }} season{{ item.seasons|pluralize }}{% endif %}
 							{% if item.last_checked %}· checked {{ item.last_checked|timesince }} ago{% endif %}
 						</span>
@@ -73,14 +70,12 @@
 								{% csrf_token %}
 								<button class="cn-mini" type="submit">Mark as seen</button>
 							</form>
-						{% elif item.auto %}
-							<span class="cn-st is-done">Automatic</span>
 						{% else %}
-							<span class="cn-st is-wait">Up to date</span>
+							<span class="cn-st {% if item.auto %}is-done{% else %}is-wait{% endif %}" data-auto-badge>{% if item.auto %}Automatic{% else %}Up to date{% endif %}</span>
 						{% endif %}
 						<form action="{% url 'remove_from_watchlist' item.id %}" method="post" data-confirm-remove>
 							{% csrf_token %}
-							<button class="cn-cta is-danger is-sm" type="submit" aria-label="Remove {{ item.name }} from watchlist">
+							<button class="cn-cta is-ghost is-sm" type="submit" aria-label="Remove {{ item.name }} from watchlist">
 								<svg class="cn-ico is-sm" aria-hidden="true"><use href="#i-x"/></svg>Remove
 							</button>
 						</form>
@@ -90,23 +85,30 @@
 						{% csrf_token %}
 						<input type="hidden" name="source_alias" value="{{ item.site }}">
 						<input type="hidden" name="item_payload" value="{{ item.item_payload }}">
-						<label class="cn-check"><input type="checkbox" name="auto_enabled" role="switch" {% if item.auto %}checked{% endif %}> Automatic</label>
+						<label class="cn-check"><input type="checkbox" name="auto_enabled" role="switch" {% if item.auto %}checked{% endif %}> Automatic downloads</label>
+						<div class="cn-watch-more">
 						{% if not item.is_movie %}
 						<select name="auto_season" class="cn-mini" aria-label="Seasons to monitor">
 							<option value="all" {% if item.auto_all_seasons %}selected{% endif %}>All seasons, including new ones</option>
 							{% for season in item.season_numbers %}
 							<option value="{{ season }}" {% if not item.auto_all_seasons and item.auto_season == season %}selected{% endif %}>Season {{ season }}</option>
 							{% endfor %}
+							{% if item.auto_season is not None and not item.auto_all_seasons and item.auto_season not in item.season_numbers %}
+							<option value="{{ item.auto_season }}" selected>Season {{ item.auto_season }}</option>
+							{% endif %}
 						</select>
 						{% endif %}
 						<select name="quality" class="cn-mini" aria-label="Desired video quality">
 							<option value="">Use config</option>
+							{% if item.quality and item.quality not in quality_targets %}
+							<option value="{{ item.quality }}" selected>{{ item.quality }}</option>
+							{% endif %}
 							{% for quality in quality_targets %}
 							<option value="{{ quality }}" {% if item.quality == quality %}selected{% endif %}>{{ quality }}</option>
 							{% endfor %}
 						</select>
-						<button class="cn-mini" type="submit">Save</button>
 						<button class="cn-mini js-check-qualities" type="button">Check available qualities</button>
+						</div>
 						<span class="cn-quality-result" role="status">{{ item.auto_status }}</span>
 					</form>
 				</article>
@@ -127,10 +129,71 @@
 <script>
 (function () {
     const button = document.getElementById("cn-watch-check");
+    async function save(form) {
+        const reply = await CN.fetchJSON(form.action, {method: "POST", body: new FormData(form)});
+        const failure = reply.messages.find(note => note.level === "error");
+        if (failure) throw new Error(failure.text);
+        reply.messages.filter(note => note.level === "warning").forEach(note => CN.toast(note.text, {bad: true}));
+        return reply;
+    }
+    function paintAuto(form) {
+        const on = form.elements.auto_enabled.checked;
+        const badge = form.closest(".cn-watch").querySelector("[data-auto-badge]");
+        if (badge) {
+            badge.className = "cn-st " + (on ? "is-done" : "is-wait");
+            badge.textContent = on ? "Automatic" : "Up to date";
+        }
+        document.getElementById("cn-watch-auto").textContent = document.querySelectorAll('[name="auto_enabled"]:checked').length;
+    }
+    const readChoice = form => [form.elements.auto_enabled.checked, form.elements.auto_season?.value, form.elements.quality.value];
+    function writeChoice(form, [auto, season, quality]) {
+        form.elements.auto_enabled.checked = auto;
+        if (form.elements.auto_season) form.elements.auto_season.value = season;
+        form.elements.quality.value = quality;
+        paintAuto(form);
+    }
     document.querySelectorAll(".cn-watch-settings").forEach(form => {
+        const status = form.querySelector(".cn-quality-result");
+        let saved = readChoice(form);
+        let latest = Promise.resolve();
+        form.addEventListener("submit", event => event.preventDefault());
         form.addEventListener("change", () => {
-            form.dataset.settingsDirty = "1";
-            form.querySelector(".cn-quality-result").textContent = "Settings changed. Click Save to apply, then Check now.";
+            paintAuto(form);
+            status.textContent = "Saving…";
+            const mine = latest = latest.then(async () => {
+                if (latest !== mine) return;
+                const sent = readChoice(form);
+                try {
+                    const {item} = await save(form);
+                    saved = [sent[0], sent[1], item.quality];
+                    form.dataset.lastStatus = item.auto_status;
+                    if (latest !== mine) return;
+                    writeChoice(form, saved);
+                    status.textContent = "Saved";
+                } catch (error) {
+                    CN.toast(error.message, {bad: true});
+                    if (latest !== mine) return;
+                    writeChoice(form, saved);
+                    status.textContent = "";
+                }
+            });
+        });
+    });
+    const interval = document.getElementById("cn-watch-every");
+    let savedInterval = interval.value;
+    let intervalSave = Promise.resolve();
+    interval.addEventListener("change", () => {
+        intervalSave = intervalSave.then(async () => {
+            const wanted = interval.value;
+            if (wanted === savedInterval) return;
+            try {
+                await save(interval.form);
+                savedInterval = wanted;
+                CN.toast("Check interval updated.");
+            } catch (error) {
+                if (interval.value === wanted) interval.value = savedInterval;
+                CN.toast(error.message, {bad: true});
+            }
         });
     });
     // Poll only while a check runs (the page reloads when one is started) and the tab is visible.
@@ -144,7 +207,7 @@
             button.textContent = state.scanning ? "Checking…" : "Check now";
             for (const item of state.items || []) {
                 const form = document.querySelector('.cn-watch-settings[data-item-id="' + item.id + '"]');
-                if (form && !form.dataset.settingsDirty && !form.contains(document.activeElement) && form.dataset.lastStatus !== item.auto_status) {
+                if (form && !form.contains(document.activeElement) && form.dataset.lastStatus !== item.auto_status) {
                     form.querySelector(".cn-quality-result").textContent = item.auto_status;
                     form.dataset.lastStatus = item.auto_status;
                 }

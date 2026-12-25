@@ -1,4 +1,5 @@
 {% extends "searchapp/cinema_base.html" %}
+{% load cinema_extras %}
 
 {% comment %}
 	Sistema = quadro d'insieme + impostazioni, in una pagina sola (§1 e §7.1).
@@ -25,10 +26,6 @@
 			<span class="cn-v is-text">{{ app_version }}</span>
 			<span class="cn-k">Version</span>
 		</div>
-		<span class="cn-slab-acts">
-			<a class="cn-cta is-ghost" href="{% url 'arr_stack' %}">ARR Queue</a>
-			<a class="cn-cta is-ghost" href="{% url 'arr_missing' %}">Missing from library</a>
-		</span>
 	</div>
 
 	<p class="cn-msg is-bad" id="cn-deps-warn" role="alert" hidden></p>
@@ -54,7 +51,7 @@
 					{% for p in providers %}
 						<div class="cn-ln is-flat" data-site="{{ p.name }}"{% if p.url %} data-site-checkable{% endif %}>
 							<span class="cn-grow">
-								<span class="cn-t">{{ p.name }}</span>
+								<span class="cn-t">{{ p.name|provider }}</span>
 								<span class="cn-s">
 									{% if p.url %}<a href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.host }}</a>{% else %}No public URL{% endif %}{% if p.category %} · {{ p.category }}{% endif %}
 								</span>
@@ -108,7 +105,7 @@
 					<div class="cn-field cn-box-sep">
 						<label for="cn-extra-args-site">Provider</label>
 						<select id="cn-extra-args-site" class="cn-mini">
-							{% for p in cli_option_providers %}<option value="{{ p.name }}">{{ p.name }}</option>{% endfor %}
+							{% for p in cli_option_providers %}<option value="{{ p.name }}">{{ p.name|provider }}</option>{% endfor %}
 						</select>
 					</div>
 					<div id="cn-extra-args-fields" class="cn-set-grid"></div>
@@ -470,7 +467,7 @@
 				rows.forEach(function (row) {
 					var info = byName[row.dataset.site] || { state: "unchecked" };
 					paintSite(row, info);
-					if (info.state !== "up") problems.push(row.dataset.site);
+					if (info.state !== "up") problems.push(row.querySelector(".cn-t").textContent);
 				});
 				say(summary, problems.length ? "Needs attention: " + problems.join(", ") : "All sites with a URL are online.",
 					problems.length ? "bad" : "good");

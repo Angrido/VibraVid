@@ -80,3 +80,59 @@ def test_mark_as_seen_needs_a_post():
     item = _show(has_new_episodes=True)
 
     assert Client(HTTP_HOST="localhost").get(f"/watchlist/seen/{item.pk}/").status_code == 405
+
+
+def test_settings_saved_by_the_page_script_get_a_json_reply_and_leave_no_message_behind():
+    item = _show(num_seasons=2)
+    client = Client(HTTP_HOST="localhost")
+    url = f"/watchlist/auto/{item.pk}/"
+
+    reply = client.post(url, {"auto_enabled": "on", "auto_season": "2"}, HTTP_ACCEPT="application/json")
+    item.refresh_from_db()
+    assert (item.auto_enabled, item.auto_season) == (True, 2)
+    assert reply.json()["item"] == {"quality": "", "auto_status": "Waiting for next check"}
+    assert "cn-msg" not in client.get("/watchlist/").content.decode()
+
+    assert client.post(url, {"auto_enabled": "on", "auto_season": "2"}).status_code == 302
+
+
+def test_refused_settings_are_reported_as_an_error_without_an_item():
+    item = _show(num_seasons=2)
+    reply = Client(HTTP_HOST="localhost").post(
+        f"/watchlist/auto/{item.pk}/", {"auto_enabled": "on"}, HTTP_ACCEPT="application/json"
+    ).json()
+    assert reply["item"] is None
+    assert [note["level"] for note in reply["messages"]] == ["error"]
+
+
+def test_pausing_keeps_the_followed_season_for_when_downloads_are_turned_back_on():
+    item = _show(num_seasons=3, auto_enabled=True, auto_season=3)
+    client = Client(HTTP_HOST="localhost")
+
+    client.post(f"/watchlist/auto/{item.pk}/", {"auto_season": "3"})
+
+    item.refresh_from_db()
+    assert (item.auto_enabled, item.auto_season, item.auto_all_seasons) == (False, 3, False)
+    assert '<option value="3" selected>' in client.get("/watchlist/").content.decode()
+
+
+def test_stored_choices_missing_from_the_lists_stay_selected_and_survive_another_change():
+    item = _show(num_seasons=0, auto_enabled=True, auto_season=3, preferred_quality="4320p")
+    client = Client(HTTP_HOST="localhost")
+
+    page = client.get("/watchlist/").content.decode()
+    assert '<option value="3" selected>' in page
+    assert '<option value="4320p" selected>' in page
+
+    client.post(f"/watchlist/auto/{item.pk}/", {"auto_enabled": "on", "auto_season": "all", "quality": "4320p"})
+    item.refresh_from_db()
+    assert (item.preferred_quality, item.auto_all_seasons) == ("4320p", True)
+
+
+@pytest.mark.parametrize(("seconds", "label"), [(10800, "3 h"), (6000, "100 min")])
+def test_an_unlisted_check_interval_is_shown_as_it_is(monkeypatch, seconds, label):
+    monkeypatch.setattr("searchapp.watchlist_auto._get_interval_seconds", lambda: seconds)
+
+    page = Client(HTTP_HOST="localhost").get("/watchlist/").content.decode()
+
+    assert f'<option value="{seconds}" selected disabled>{label}</option>' in page

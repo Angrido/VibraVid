@@ -10,7 +10,8 @@
 		<p>Browse the app log files and the ARR (Sonarr/Radarr/Overseerr) log files, newest first.</p>
 	</div>
 
-	<div class="cn-duo">
+	<div class="cn-logs">
+	<div class="cn-logs-side">
 		<section class="cn-box" aria-labelledby="cn-h-app-logs">
 			<h2 id="cn-h-app-logs">App logs <span class="cn-st is-type cn-num" id="cn-logs-count">0</span>
 				<span class="cn-sp"></span>
@@ -25,12 +26,10 @@
 			</h2>
 			<div class="cn-lines is-compact" id="cn-logs-list-arr" aria-busy="true"><div class="cn-skel" aria-hidden="true"></div></div>
 		</section>
+		<p class="cn-note" id="cn-logs-feedback" role="status"></p>
 	</div>
 
-	<form id="cn-logs-csrf" hidden>{% csrf_token %}</form>
-	<p class="cn-note" id="cn-logs-feedback" role="status"></p>
-
-	<section class="cn-box cn-log-view" aria-labelledby="cn-logs-current">
+	<section class="cn-box" aria-labelledby="cn-logs-current">
 		<div class="cn-row cn-log-view-hd">
 			<h2 id="cn-logs-current" class="cn-grow" tabindex="-1">Select a log file</h2>
 			<span class="cn-note" id="cn-logs-copy-status" role="status"></span>
@@ -38,6 +37,9 @@
 		</div>
 		<pre class="cn-area" id="cn-logs-content" tabindex="0" aria-labelledby="cn-logs-current"></pre>
 	</section>
+	</div>
+
+	<form id="cn-logs-csrf" hidden>{% csrf_token %}</form>
 </div>
 {% endblock %}
 
@@ -166,7 +168,7 @@
 	}
 
 	function loadLogsList() {
-		CN.fetchJSON(URL_LOGS_LIST)
+		return CN.fetchJSON(URL_LOGS_LIST)
 			.then(function (data) {
 				var appFiles = data.logs || [];
 				var arrFiles = data.arr || [];
@@ -221,7 +223,10 @@
 			});
 	}
 
-	loadLogsList();
+	loadLogsList().then(function () {
+		var newest = document.querySelector("[data-log]");
+		if (newest && matchMedia("(min-width: 1024px)").matches) newest.click();
+	});
 })();
 </script>
 {% endblock %}

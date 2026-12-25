@@ -19,7 +19,7 @@ Open `http://<host>:8000`. Without a login (`VIBRAVID_USERNAME`/`VIBRAVID_PASSWO
 ### Search & download
 
 - **Home** (`/`): pick a site and search.
-- **Results** (`/search/`): download, add to the watchlist, or open the series-detail view (seasons/episodes).
+- **Results** (`/search/`): download, add to the watchlist with the bookmark on the poster, or open the series-detail view (seasons/episodes). **Change scope** goes back to the search with the same text.
 - **Anime** (AnimeUnity, AnimeWorld): the seasons and parts of one show are one result, with its seasons numbered like TMDB and **Download all**; on AnimeWorld the dub `(ITA)` is a result of its own. Films and specials stay separate results. New seasons published later show up in the same result and in its watchlist entry. See [Anime folders](configuration.md#anime-folders-animeunity-animeworld).
 - **Start download** (`/download/`): queues the movie or episodes. Track selection follows the `config.toml` filters, like the CLI. Tick **Choose tracks manually** (overrides the Quality picker) to pause the download and pick tracks in the **Choose tracks** panel on the Downloads page: select tracks (at least one), press **Download selected tracks**, or **Stop** to cancel. A download waiting for your choice doesn't use a concurrent-download slot. GUI only: not available for watchlist auto-downloads.
 - `hidden_services` in `config.toml` (or `VIBRAVID_HIDDEN_SITES`, comma-separated, for Docker) switches services off in the CLI, TUI and GUI alike ([details](configuration.md#default)). `VIBRAVID_DISABLED_SITES` is still read as an alias.
@@ -30,7 +30,7 @@ Open `http://<host>:8000`. Without a login (`VIBRAVID_USERNAME`/`VIBRAVID_PASSWO
 
 ### Downloads dashboard
 
-`/downloads/`: live queue and history (polled from `api/get-downloads/`). Some providers may show 0% progress while downloading.
+`/downloads/`: live queue and history (polled from `api/get-downloads/`). The **Now** and **Queued** sections appear only while they have something to show. Some providers may show 0% progress while downloading.
 
 | Action | Endpoint |
 |--------|----------|
@@ -47,7 +47,7 @@ Open `http://<host>:8000`. Without a login (`VIBRAVID_USERNAME`/`VIBRAVID_PASSWO
 
 - **Add** from search results; **remove** items or **clear** the list. Metadata (seasons, poster, TMDB id) loads in the background.
 - **Update all**: re-check everything now.
-- **Auto-download** per item (`watchlist/auto/<id>`): for a series, enable it on a season to download newly published episodes.
+- **Automatic downloads** per item (`watchlist/auto/<id>`): turning it on shows the seasons and quality to follow, and every change is saved at once. For a series, enable it on a season to download newly published episodes.
 - **Run now** (`watchlist/auto-run/`): check immediately.
 - **Polling interval** (`watchlist/auto-interval/`): 15 min, 30 min, 1 h, 2 h, 4 h (default, 14400 s), 6 h, 12 h or 24 h. Saved as `DEFAULT.watchlist_interval_seconds` in `Conf/config.toml`; it overrides the `WATCHLIST_AUTO_INTERVAL_SECONDS` environment variable, which only sets the initial default.
 - **Preferred quality** (up to 1080p, or the `max_quality` set in `config.toml`) per item: an episode counts as done only when a local file of that quality exists, and the watchlist waits until the provider confirms it. Quality discovery works for StreamingCommunity only; other providers use the configured quality.
@@ -106,7 +106,7 @@ A banner appears when a newer release exists (`api/version/check/`, cached 1 h);
 
 ### ARR stack page
 
-`/arr-stack/`: the ARR processing queue (filter by status/source/sync) and sync trigger (`api/arr/trigger-sync/`). A failed row shows why it failed and has a **Retry** button (`api/arr/queue/<id>/retry/`). Setup: [ARR Integration](arr.md).
+`/arr-stack/`: the ARR processing queue, one of the three tabs of the Library section with the library itself and **Missing from library** (filter by status/source/sync) and sync trigger (`api/arr/trigger-sync/`). A failed row shows why it failed and has a **Retry** button (`api/arr/queue/<id>/retry/`). Setup: [ARR Integration](arr.md).
 
 ![ARR queue](assets/gui/arr_stack.png)
 
