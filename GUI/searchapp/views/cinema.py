@@ -101,6 +101,7 @@ def cinema_search(request: HttpRequest) -> HttpResponse:
         "sites": sites,
         "scopes": scopes,
         "all_token": GLOBAL_ALL_TOKEN,
+        "query": request.GET.get("query", ""),
         "site_extra_args": _site_extra_args_map(),
     })
 
@@ -127,7 +128,7 @@ def cinema_watchlist(request: HttpRequest) -> HttpResponse:
         "new_count": sum(1 for i in items if i["is_new"]),
         "auto_count": sum(1 for i in items if i["auto"]),
         "interval_minutes": int(interval // 60) if interval else 0,
-        "interval_options": [{"seconds": m * 60, "minutes": m} for m in WATCHLIST_INTERVALS],
+        "interval_options": [{"seconds": m * 60, "minutes": m, "hours": m // 60} for m in WATCHLIST_INTERVALS],
     })
 
 

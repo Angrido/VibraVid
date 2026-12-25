@@ -80,3 +80,26 @@ def test_mark_as_seen_needs_a_post():
     item = _show(has_new_episodes=True)
 
     assert Client(HTTP_HOST="localhost").get(f"/watchlist/seen/{item.pk}/").status_code == 405
+
+
+def test_settings_saved_by_the_page_script_get_a_json_reply_and_leave_no_message_behind():
+    item = _show(num_seasons=2)
+    client = Client(HTTP_HOST="localhost")
+    url = f"/watchlist/auto/{item.pk}/"
+
+    reply = client.post(url, {"auto_enabled": "on", "auto_season": "2"}, HTTP_ACCEPT="application/json")
+    item.refresh_from_db()
+    assert (item.auto_enabled, item.auto_season) == (True, 2)
+    assert reply.json()["item"] == {"quality": "", "auto_status": "Waiting for next check"}
+    assert "cn-msg" not in client.get("/watchlist/").content.decode()
+
+    assert client.post(url, {"auto_enabled": "on", "auto_season": "2"}).status_code == 302
+
+
+def test_refused_settings_are_reported_as_an_error_without_an_item():
+    item = _show(num_seasons=2)
+    reply = Client(HTTP_HOST="localhost").post(
+        f"/watchlist/auto/{item.pk}/", {"auto_enabled": "on"}, HTTP_ACCEPT="application/json"
+    ).json()
+    assert reply["item"] is None
+    assert [note["level"] for note in reply["messages"]] == ["error"]

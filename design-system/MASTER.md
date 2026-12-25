@@ -74,7 +74,9 @@ Numbers that change use `tabular-nums`.
 | `cn-st` | status badge: `is-run`, `is-done`, `is-wait`, `is-type`, `is-warn`, `is-dead` |
 | `cn-input`, `cn-area`, `cn-field`, `cn-check` | form controls; `cn-check` renders a switch |
 | `cn-box`, `cn-slab` + `cn-big`, `cn-lines` + `cn-ln`, `cn-table` | cards, stat strip, rows, table |
-| `cn-switch` | tabs (`aria-selected`) |
+| `cn-switch` | tabs (`aria-selected`), or links between the pages of one section (`aria-current`, `_library_nav.html`) |
+| `cn-table.is-stack` | table whose rows become stacked blocks below 768px, so row actions stay on screen |
+| `CN.toast(text, {bad, link})` | outcome of an action with no place of its own; never `alert()` |
 | `cn-msg`, `cn-warnbox`, `cn-empty` | inline messages and empty states |
 | `cn-tile` + `cn-poster`, `cn-ep`, `cn-stab` | poster card, episode card, season (checkbox beside its button) |
 | `cn-hero` | title header with backdrop |

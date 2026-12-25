@@ -16,6 +16,8 @@
 		<p>Every series in Sonarr and every movie in Radarr, with what you already have and what is still missing. Open a title to see its seasons and pick what to download.</p>
 	</div>
 
+	{% include "searchapp/_library_nav.html" with section="library" %}
+
 	{% if not configured %}
 		<div class="am-state">
 			<h2>Sonarr and Radarr are not connected</h2>
@@ -23,17 +25,6 @@
 			<a class="cn-cta" href="{% url 'settings_editor' %}">Open settings</a>
 		</div>
 	{% else %}
-		<div class="cn-slab am-slab" id="lib-stats">
-			<div class="cn-big"><span class="cn-v">{{ series|length }}</span><span class="cn-k">Series</span></div>
-			<div class="cn-big"><span class="cn-v">{{ movies|length }}</span><span class="cn-k">Movies</span></div>
-			<div class="cn-big"><span class="cn-v{% if missing_episodes %} is-hot{% endif %}">{{ missing_episodes }}</span><span class="cn-k">Missing episodes</span></div>
-			<div class="cn-big"><span class="cn-v{% if missing_movies %} is-hot{% endif %}">{{ missing_movies }}</span><span class="cn-k">Missing movies</span></div>
-			<span class="am-slab-actions">
-				<a class="cn-cta is-ghost" href="{% url 'arr_stack' %}">ARR Queue</a>
-				<a class="cn-cta is-ghost" href="{% url 'arr_missing' %}">Missing from library</a>
-			</span>
-		</div>
-
 		<section class="lib-langbar" aria-labelledby="lib-lang-h">
 			<div class="lib-langbar-txt">
 				<h2 class="cn-tag" id="lib-lang-h">Italian audio check</h2>
@@ -83,9 +74,11 @@
 						<option value="size">Size on disk</option>
 					</select>
 				</div>
-				<button class="cn-opt lib-only" type="button" id="lib-missing" aria-pressed="false">Only with missing</button>
-				<button class="cn-opt lib-only" type="button" id="lib-italian" aria-pressed="false">Only with Italian audio</button>
-				<button class="cn-opt lib-only" type="button" id="lib-busy" aria-pressed="false">In progress</button>
+				<div class="cn-opts" role="group" aria-label="Only show">
+					<button class="cn-opt" type="button" id="lib-missing" aria-pressed="false">Only with missing</button>
+					<button class="cn-opt" type="button" id="lib-italian" aria-pressed="false">Only with Italian audio</button>
+					<button class="cn-opt" type="button" id="lib-busy" aria-pressed="false">In progress</button>
+				</div>
 			</div>
 
 			{% if series %}

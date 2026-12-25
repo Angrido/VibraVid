@@ -1,5 +1,6 @@
 # 12.11.26
 
+import importlib
 import re
 
 import pytest
@@ -314,8 +315,9 @@ def test_progress_fills_slide_with_transform_instead_of_width(page, active_downl
 
 def test_downloads_page_explains_an_empty_queue(page):
     page.goto("/downloads/")
-    expect(page.get_by_text("No downloads running.")).to_be_visible()
-    expect(page.get_by_text("Queue is empty.")).to_be_visible()
+    expect(page.get_by_role("heading", name="Nothing running")).to_contain_text("Queue is empty")
+    expect(page.locator("#cn-h-now")).to_be_hidden()
+    expect(page.locator("#cn-h-queue")).to_be_hidden()
     expect(page.locator("#cn-nav-active")).to_be_hidden()
     expect(page.locator(".cn-skel")).to_have_count(0)
 
@@ -469,3 +471,94 @@ def test_download_all_is_posted_only_after_the_confirmation(page, site_name):
     page.get_by_role("dialog").get_by_role("button", name="Download all").click()
     page.wait_for_function("document.body.textContent.trim() === 'ok'")
     assert len(posted) == 1 and "full_series" in posted[0]
+
+
+def test_idle_downloads_page_counts_what_is_still_queued(page, monkeypatch):
+    dashboard = importlib.import_module("searchapp.views.dashboard")
+    queued = [{"id": f"q-{n}", "title": f"Queued {n}", "site": "raiplay"} for n in range(3)]
+    monkeypatch.setattr(dashboard, "_get_scheduled_downloads", lambda exclude_ids=None: [dict(item) for item in queued])
+    page.goto("/downloads/")
+    expect(page.get_by_role("heading", name="Nothing running")).to_contain_text("3 waiting in the queue")
+    expect(page.locator("#cn-reel-queue .cn-sub").first).to_have_text("RaiPlay")
+
+
+def test_changing_scope_keeps_the_searched_title(page, site_name):
+    search_for(page, "harbor lights", site_name)
+    page.get_by_role("link", name="Change scope").click()
+    expect(page.get_by_role("searchbox")).to_have_value("harbor lights")
+
+
+def test_result_cards_line_up_their_buttons_and_offer_the_watchlist_on_the_poster(page, site_name):
+    search_for(page, "a", site_name)
+    tiles = page.locator("#cn-results .cn-tile")
+    expect(tiles.locator(".cn-poster").get_by_role("button", name="Add to watchlist")).to_have_count(3)
+    bottoms = tiles.evaluate_all("""tiles => {
+        return tiles.filter(tile => tile.offsetTop === tiles[0].offsetTop).map(tile => {
+            const buttons = tile.querySelector(".cn-pick");
+            return buttons.offsetTop + buttons.offsetHeight;
+        });
+    }""")
+    assert len(bottoms) > 1 and len(set(bottoms)) == 1, bottoms
+
+
+def test_library_sections_link_to_each_other(page):
+    page.goto("/arr/")
+    for name, path in (("Missing from library", "/arr-missing/"), ("ARR Queue", "/arr-stack/"), ("Library", "/arr/")):
+        sections = page.get_by_role("navigation", name="Library sections")
+        sections.get_by_role("link", name=name, exact=True).click()
+        expect(page).to_have_url(re.compile(re.escape(path) + "$"))
+        expect(sections.get_by_role("link", name=name, exact=True)).to_have_attribute("aria-current", "page")
+
+
+@pytest.fixture
+def watched_title(live_url, monkeypatch):
+    monkeypatch.setenv("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
+    models = importlib.import_module("searchapp.models")
+    item = models.WatchlistItem.objects.create(
+        name="Glass Orchard", source_alias="streamingcommunity", item_payload="{}", num_seasons=2
+    )
+    yield item
+    item.delete()
+
+
+def test_watchlist_saves_a_change_without_a_save_button(page, watched_title):
+    page.goto("/watchlist/")
+    seasons = page.get_by_label("Seasons to monitor")
+    expect(seasons).to_be_hidden()
+    page.get_by_role("switch", name="Automatic downloads").click()
+    expect(page.locator(".cn-quality-result")).to_have_text("Saved")
+    expect(seasons).to_be_visible()
+    seasons.select_option("2")
+    expect(page.locator(".cn-quality-result")).to_have_text("Saved")
+    page.reload()
+    expect(page.get_by_role("switch", name="Automatic downloads")).to_be_checked()
+    expect(page.get_by_label("Seasons to monitor")).to_have_value("2")
+
+
+def test_failed_watchlist_save_puts_the_saved_choice_back(page, watched_title):
+    page.route("**/watchlist/auto/**", lambda route: route.abort())
+    page.goto("/watchlist/")
+    switch = page.get_by_role("switch", name="Automatic downloads")
+    switch.click()
+    expect(page.locator(".cn-sch-toast")).to_be_visible()
+    expect(switch).not_to_be_checked()
+
+
+@pytest.fixture
+def failed_arr_request(live_url, monkeypatch):
+    monkeypatch.setenv("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
+    models = importlib.import_module("searchapp.models")
+    request = models.ArrMediaRequest.objects.create(
+        arr_id=4, arr_source="sonarr", title="Paper Comets", content_type="serie",
+        status="failed", last_error="search_no_results", season_number=1, episode_number=2,
+    )
+    models.ArrProcessingQueue.objects.create(dedup_key="sonarr_4_s1_e2", media_request=request)
+    yield request
+    request.delete()
+
+
+def test_queue_row_actions_are_reachable_without_sideways_scroll(page, failed_arr_request):
+    page.goto("/arr-stack/")
+    for name in ("Retry", "Delete"):
+        box = page.get_by_role("button", name=name).bounding_box()
+        assert box["x"] >= 0 and box["x"] + box["width"] <= page.viewport_size["width"], (name, box)

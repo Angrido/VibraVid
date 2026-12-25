@@ -24,6 +24,14 @@ def _usable_quality(request: HttpRequest, source_alias: str, quality: str) -> st
     return quality
 
 
+def _watchlist_reply(request: HttpRequest, item: WatchlistItem | None = None) -> HttpResponse:
+    if "application/json" not in request.headers.get("Accept", ""):
+        return redirect("watchlist")
+    notes = [{"level": note.level_tag, "text": str(note)} for note in messages.get_messages(request)]
+    saved = {"quality": item.preferred_quality, "auto_status": item.auto_status} if item else None
+    return JsonResponse({"messages": notes, "item": saved})
+
+
 @require_http_methods(["POST"])
 def set_watchlist_polling_interval(request: HttpRequest) -> HttpResponse:
     """Save the interval and reschedule the automatic check."""
@@ -37,16 +45,16 @@ def set_watchlist_polling_interval(request: HttpRequest) -> HttpResponse:
     allowed = {minutes * 60 for minutes in WATCHLIST_INTERVALS}
     if value not in allowed:
         messages.error(request, "Invalid interval.")
-        return redirect("watchlist")
+        return _watchlist_reply(request)
 
     try:
         set_interval_seconds(value)
     except OSError:
         logger.exception("Could not save watchlist interval")
         messages.error(request, "Could not save the check interval. Please retry.")
-        return redirect("watchlist")
+        return _watchlist_reply(request)
     messages.success(request, "Check interval updated.")
-    return redirect("watchlist")
+    return _watchlist_reply(request)
 
 
 @require_http_methods(["POST"])
@@ -155,7 +163,7 @@ def update_watchlist_auto(request: HttpRequest, item_id: int) -> HttpResponse:
         item = WatchlistItem.objects.get(id=item_id)
     except WatchlistItem.DoesNotExist:
         messages.error(request, "Item not found.")
-        return redirect("watchlist")
+        return _watchlist_reply(request)
 
     from VibraVid.core.utils.quality import normalize_quality
     try:
@@ -169,7 +177,7 @@ def update_watchlist_auto(request: HttpRequest, item_id: int) -> HttpResponse:
         
     except (ValueError, TypeError) as exc:
         messages.error(request, str(exc))
-        return redirect("watchlist")
+        return _watchlist_reply(request)
     
     item.preferred_quality = quality
     item.auto_enabled = auto_enabled
@@ -179,7 +187,7 @@ def update_watchlist_auto(request: HttpRequest, item_id: int) -> HttpResponse:
     item.save(update_fields=["preferred_quality", "auto_enabled", "auto_season", "auto_all_seasons", "auto_status"])
     
     messages.success(request, "Watchlist quality and monitoring updated.")
-    return redirect("watchlist")
+    return _watchlist_reply(request, item)
 
 
 @require_http_methods(["POST"])
