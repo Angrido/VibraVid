@@ -106,6 +106,7 @@ POST_ONLY = [
     "/api/arr/queue/1/delete/",
     "/api/version/update/",
     "/api/binaries/update/",
+    "/api/dependencies/install/",
     "/api/kill-download/",
     "/api/remove-queued-download/",
     "/api/clear-queued-downloads/",

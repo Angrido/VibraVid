@@ -802,5 +802,12 @@
   "Scroll discs left": "Scorri i dischi a sinistra",
   "Scroll discs right": "Scorri i dischi a destra",
   "Actions": "Azioni",
-  "Loading…": "Caricamento…"
+  "Loading…": "Caricamento…",
+  "Install missing tools": "Installa gli strumenti mancanti",
+  "Install {name}": "Installa {name}",
+  "Installing {name}…": "Installazione di {name}…",
+  "From a terminal: {command}": "Da terminale: {command}",
+  "Could not install: {names}. Details in the logs.": "Installazione non riuscita: {names}. Dettagli nei log.",
+  "Installed: {names}.": "Installati: {names}.",
+  "Unknown tool.": "Strumento sconosciuto."
 }

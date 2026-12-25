@@ -5,6 +5,7 @@ import re
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 
+from .binary_paths import binary_paths
 from .checker import (
     check_deno,
     check_dovi_tool,
@@ -17,6 +18,20 @@ from .checker import (
 )
 
 REQUIRED_DEPENDENCIES = frozenset({"FFmpeg", "FFprobe", "mkvmerge", "Velora"})
+
+DEPENDENCY_GROUPS = {
+    "FFmpeg": "ffmpeg",
+    "FFprobe": "ffmpeg",
+    "flux": "flux",
+    "dovi_tool": "dovi_tool",
+    "mkvmerge": "mkvtoolnix",
+    "mkvpropedit": "mkvtoolnix",
+    "Velora": "velora",
+    "yt-dlp": "yt-dlp",
+    "deno": "deno",
+}
+
+_PACKAGE_MANAGER_GROUPS = frozenset({"ffmpeg", "mkvtoolnix"})
 
 _VERSION_FLAGS = {
     "FFmpeg": ["-version"],
@@ -56,6 +71,16 @@ def probe_binary_version(dep_name: str, path: str | None) -> str:
         return extract_version(f"{out.stdout}\n{out.stderr}")
     except (OSError, ValueError, subprocess.SubprocessError):
         return ""
+
+
+def manual_install_command(group: str) -> str | None:
+    if group not in _PACKAGE_MANAGER_GROUPS or binary_paths.system == "windows":
+        return None
+    if binary_paths.is_termux:
+        return f"pkg install {group}"
+    if binary_paths.system == "darwin":
+        return f"brew install {group}"
+    return f"sudo apt install {group}"
 
 
 def external_dependencies() -> list[tuple[str, str | None]]:

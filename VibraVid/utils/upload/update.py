@@ -487,6 +487,27 @@ def check_binary_update(tool: str, exec_names: list[str]) -> dict:
     }
 
 
+def install_dependency(name: str) -> bool:
+    from VibraVid.setup.checker import _record_installed_version
+    from VibraVid.setup.dependencies import DEPENDENCY_GROUPS, external_dependencies
+
+    if dict(external_dependencies())[name]:
+        return True
+
+    group = DEPENDENCY_GROUPS[name]
+    ext = ".exe" if binary_paths.system == "windows" else ""
+    for exec_name in _GENERIC_UPDATABLE_TOOLS[group]:
+        binary_paths.invalidate_binary(f"{exec_name}{ext}")
+        binary_paths.download_binary(group, f"{exec_name}{ext}")
+
+    if not dict(external_dependencies())[name]:
+        logger.error(f"Could not install {name}")
+        return False
+
+    _record_installed_version(group)
+    return True
+
+
 def _installed_in_managed_dir(exec_names: list[str], tool: str) -> bool:
     ext = ".exe" if binary_paths.system == "windows" else ""
     managed = os.path.abspath(binary_paths.get_tools_directory())
@@ -503,9 +524,10 @@ def check_all_binaries_update(*, only_installed: bool = False) -> dict:
 
     results = {}
     for tool, exec_names in _GENERIC_UPDATABLE_TOOLS.items():
-        if not _should_download(tool):
+        wanted = _should_download(tool)
+        if not wanted and not binary_paths.get_local_tool_version(tool):
             continue
-        if only_installed and not _installed_in_managed_dir(exec_names, tool):
+        if (only_installed or not wanted) and not _installed_in_managed_dir(exec_names, tool):
             continue
         try:
             results[tool] = check_binary_update(tool, exec_names)
