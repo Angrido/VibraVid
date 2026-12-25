@@ -5,6 +5,7 @@ import os
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 repo_root = Path(__file__).resolve().parents[2]
 gui_dir = repo_root / "GUI"
@@ -153,6 +154,23 @@ def test_provider_lacks_season(monkeypatch):
     # metadata unavailable: don't block
     monkeypatch.setattr(svc, "_provider_season_names", lambda provider, payload: None)
     assert svc._provider_lacks_season("aurora", {}, 17) is False
+
+
+def test_upcoming_episode_the_provider_does_not_list_yet_is_not_downloaded(monkeypatch):
+    svc = ArrDownloaderService(SimpleNamespace(is_episode_in_queue=lambda _: False), None)
+    listed = {1: {1: "The Boy Who Lived", 2: "The Sorting Hat"}}
+    monkeypatch.setattr(svc, "_provider_season_names", lambda *_: listed)
+    monkeypatch.setattr(svc, "_resolve_request_tmdb_id", lambda *_: 70)
+    monkeypatch.setattr(svc, "_resolve_sonarr_title", lambda *_: ["Show"])
+    monkeypatch.setattr(svc, "_is_sonarr_episode_still_monitored", lambda *_: True)
+    monkeypatch.setattr(svc, "_search_with_fallback_titles", lambda *_, **__: ({"name": "Show"}, "raiplay", "Show"))
+    started = []
+    monkeypatch.setattr("searchapp.views._run_download_in_thread", lambda **kwargs: started.append(kwargs))
+    episode = {"id": 3, "episodeNumber": 3, "upcoming": True}
+
+    assert not svc._process_serie({"id": 7, "title": "Show", "path": "/tv/show", "seasons": [{"number": 1, "episodes": [episode]}]})
+
+    assert started == [] and svc.last_error == "episode_not_available"
 
 
 # ── TMDB id resolved from air dates ───────────────────────────────────────

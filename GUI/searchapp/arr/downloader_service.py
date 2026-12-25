@@ -193,6 +193,10 @@ class ArrDownloaderService:
                         )
                         self.last_error = "season_not_available"
                         continue
+                    elif episode.get("upcoming") and self._provider_lacks_episode(provider, item_payload, season_num, ep_num):
+                        logger.error(f"✖️ '{provider}' does not list S{season_num}E{ep_num} of '{title}' yet")
+                        self.last_error = "episode_not_available"
+                        continue
 
                 download_episode = provider_episode if provider_episode is not None else mapped_episode
                 if provider_episode is not None:
@@ -768,6 +772,12 @@ class ArrDownloaderService:
             return False
         provider_seasons = self._provider_season_names(provider, item_payload)
         return bool(provider_seasons) and season_num not in provider_seasons
+
+    def _provider_lacks_episode(self, provider: str, item_payload: dict, season_num: int, ep_num: int) -> bool:
+        if provider in {"animeunity", "animeworld"}:
+            return False
+        listed = (self._provider_season_names(provider, item_payload) or {}).get(season_num)
+        return bool(listed) and ep_num not in listed
 
     def _auto_map_by_episode_names(
         self, provider: str, item_payload: dict, tmdb_id: int | None, season_num: int, ep_num: int

@@ -47,27 +47,29 @@ class ArrProcessorService:
 
         if self.sonarr:
             try:
-                sonarr_items = self._get_sonarr_missing()
+                sonarr_items = self._sonarr_items(self.sonarr.get_all_missing())
                 items.extend(sonarr_items)
             except Exception as exc:
                 logger.error(f"Failed to fetch Sonarr missing: {exc}")
 
         if self.radarr:
             try:
-                radarr_items = self._get_radarr_missing()
+                radarr_items = self._radarr_items(self.radarr.get_all_missing())
                 items.extend(radarr_items)
             except Exception as exc:
                 logger.error(f"Failed to fetch Radarr missing: {exc}")
 
         return items
 
+    def items_from(self, episodes: list[dict], movies: list[dict]) -> list[dict]:
+        return self._sonarr_items(episodes) + self._radarr_items(movies)
+
     # ── Sonarr ───────────────────────────────────────────
 
-    def _get_sonarr_missing(self) -> list[dict]:
-        missing = self.sonarr.get_all_missing()
+    def _sonarr_items(self, records: list[dict]) -> list[dict]:
         reduced: list[dict] = []
 
-        for elem in missing:
+        for elem in records:
             if self._filter_sonarr(elem):
                 self._reduce_sonarr(reduced, elem)
 
@@ -114,16 +116,16 @@ class ArrProcessorService:
                 "episodeNumber": elem["episodeNumber"],
                 "absoluteEpisodeNumber": elem.get("absoluteEpisodeNumber"),
                 "monitored": elem.get("monitored", True),
+                "upcoming": elem.get("upcoming", False),
             }
         )
 
     # ── Radarr ───────────────────────────────────────────
 
-    def _get_radarr_missing(self) -> list[dict]:
-        missing = self.radarr.get_all_missing()
+    def _radarr_items(self, records: list[dict]) -> list[dict]:
         valid: list[dict] = []
 
-        for elem in missing:
+        for elem in records:
             if self._filter_radarr(elem):
                 valid.append(
                     {

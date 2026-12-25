@@ -141,6 +141,59 @@ def _run_jobs(sonarr, radarr, jobs: list[tuple[dict, dict | None, dict | None]])
     close_old_connections()
 
 
+def _wanted(record: dict) -> bool:
+    return bool(record.get("monitored", True) and not record.get("hasFile"))
+
+
+def _found(getter, arr_id: int) -> dict | None:
+    try:
+        return getter(arr_id)
+    except requests.HTTPError as exc:
+        if exc.response is not None and exc.response.status_code == 404:
+            return None
+        raise
+
+
+def _picked_movies(radarr, movie_ids: set[int]) -> list[dict]:
+    movies = [_found(radarr.get_movie_by_id, movie_id) for movie_id in sorted(movie_ids)]
+    return [movie for movie in movies if movie and _wanted(movie)]
+
+
+def _picked_episodes(sonarr, episode_ids: set[int]) -> list[dict]:
+    pending, picked = set(episode_ids), []
+    while pending:
+        episode = _found(sonarr.get_episode, pending.pop())
+        if not episode:
+            continue
+        series = sonarr.get_series_by_id(episode["seriesId"])
+        siblings = [e for e in sonarr.get_episodes_for_series(series["id"]) if e["id"] in episode_ids]
+        pending -= {e["id"] for e in siblings}
+        if series.get("monitored", True):
+            picked += [
+                {**e, "series": series, "upcoming": not _episode_has_aired(e)} for e in siblings if _wanted(e)
+            ]
+    return picked
+
+
+def _unlisted_items(cfg: dict, sonarr, radarr, movie_ids: set[int], episode_ids: set[int]) -> list[dict]:
+    processor = _processor(cfg, sonarr, radarr)
+    items: list[dict] = []
+    problem = None
+    if sonarr and episode_ids:
+        try:
+            items += processor.items_from(_picked_episodes(sonarr, episode_ids), [])
+        except requests.RequestException as exc:
+            problem = exc
+    if radarr and movie_ids:
+        try:
+            items += processor.items_from([], _picked_movies(radarr, movie_ids))
+        except requests.RequestException as exc:
+            problem = exc
+    if problem:
+        logger.warning(f"[manual] Some selected items could not be read from Sonarr/Radarr: {problem}")
+    return items
+
+
 def start_selected_downloads(movie_ids: set[int], episode_ids: set[int]) -> dict[str, int]:
     cfg = _load_arr_config()
     sonarr, radarr = _build_clients(cfg)
@@ -148,6 +201,9 @@ def start_selected_downloads(movie_ids: set[int], episode_ids: set[int]) -> dict
         raise ArrNotConfigured
 
     items = _missing_items(cfg, sonarr if episode_ids else None, radarr if movie_ids else None)
+    listed_movies = {item["id"] for item in items if item["content_type"] == "movie"}
+    listed_episodes = {e["id"] for item in items for season in item.get("seasons", []) for e in season["episodes"]}
+    items += _unlisted_items(cfg, sonarr, radarr, movie_ids - listed_movies, episode_ids - listed_episodes)
     jobs: list[tuple[dict, dict | None, dict | None]] = []
     selected = 0
     for item in items:
@@ -174,7 +230,7 @@ def start_selected_downloads(movie_ids: set[int], episode_ids: set[int]) -> dict
 
     if jobs:
         threading.Thread(target=_run_jobs, args=(sonarr, radarr, jobs), daemon=True).start()
-    logger.info(f"[manual] {len(jobs)} of {selected} selected missing item(s) queued for download")
+    logger.info(f"[manual] {len(jobs)} of {selected} selected item(s) queued for download")
     return {"queued": len(jobs), "skipped": selected - len(jobs), "gone": len(movie_ids) + len(episode_ids) - selected}
 
 

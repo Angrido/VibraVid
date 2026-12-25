@@ -88,11 +88,11 @@
 		{% if item.kind == "movie" %}
 			{% if item.state == "missing" or item.state == "unaired" or item.queue %}
 				<section class="am-group" aria-labelledby="lib-get-h">
-					<div class="cn-strip-hd am-group-hd"><h2 id="lib-get-h">{% if item.state == "unaired" %}Audio languages{% else %}Download{% endif %}</h2></div>
+					<div class="cn-strip-hd am-group-hd"><h2 id="lib-get-h">Download</h2></div>
 					<ul class="am-rows am-movies">
 						<li class="am-row am-card" data-am-item>
 							<label class="am-pick">
-								{% if item.state == "missing" %}
+								{% if item.state == "missing" or item.state == "unaired" %}
 									<input class="am-check" type="checkbox" data-am-movie="{{ item.id }}" {% if not selectable %}disabled{% endif %}>
 								{% else %}
 									<span class="am-check lib-nocheck" aria-hidden="true"></span>
@@ -131,7 +131,7 @@
 									<li class="am-row lib-ep is-{{ episode.state }}">
 										<label class="am-pick">
 											{% if episode.pickable %}
-												<input class="am-check" type="checkbox" data-am-episode="{{ episode.id }}" {% if not episode.selectable %}disabled{% endif %}>
+												<input class="am-check" type="checkbox" data-am-episode="{{ episode.id }}"{% if episode.state == "unaired" %} data-am-upcoming{% endif %} {% if not episode.selectable %}disabled{% endif %}>
 											{% else %}
 												<span class="am-check lib-nocheck" aria-hidden="true"></span>
 											{% endif %}

@@ -173,7 +173,7 @@ def series_detail(series_id: int) -> dict[str, Any]:
         season = seasons.setdefault(number, {"number": number, "episodes": [], "have": 0, "missing": 0})
         state = _episode_state(episode, monitored, now)
         queued = NOT_QUEUED if state == "complete" else queue[keys[episode["id"]]]
-        pickable = state == "missing" and number > 0
+        pickable = state in ("missing", "unaired") and number > 0
         season["episodes"].append(
             {
                 "id": episode["id"],
@@ -195,7 +195,7 @@ def series_detail(series_id: int) -> dict[str, Any]:
     for season in ordered:
         season["total"] = len(season["episodes"])
         season["percent"] = _percent(season["have"], season["total"])
-        season["selectable"] = sum(e["selectable"] for e in season["episodes"])
+        season["selectable"] = sum(e["selectable"] and e["state"] == "missing" for e in season["episodes"])
         season["open"] = bool(season["missing"])
     if ordered and not any(season["open"] for season in ordered):
         ordered[0]["open"] = True
@@ -217,5 +217,5 @@ def movie_detail(movie_id: int) -> dict[str, Any]:
     queued = NOT_QUEUED if card["state"] == "complete" else _queue_states([key])[key]
     return {
         "item": {**card, **_details(movie), "queue": queued["state"], "reason": queued["reason"], "queue_key": key},
-        "selectable": card["state"] == "missing" and queued["state"] not in BUSY_QUEUE_STATES,
+        "selectable": card["state"] in ("missing", "unaired") and queued["state"] not in BUSY_QUEUE_STATES,
     }
