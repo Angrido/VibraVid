@@ -131,7 +131,7 @@ def test_library_keeps_radarr_when_sonarr_does_not_answer(arr):
     assert len(library["movies"]) == 3
 
 
-def test_series_detail_marks_only_aired_monitored_missing_episodes_as_selectable(arr):
+def test_series_detail_marks_monitored_episodes_without_a_file_as_selectable(arr):
     _queue("sonarr_7_s1_e3", ArrMediaRequest.Status.DOWNLOADING)
 
     detail = library_service.series_detail(7)
@@ -141,7 +141,8 @@ def test_series_detail_marks_only_aired_monitored_missing_episodes_as_selectable
     episodes = {e["id"]: e for season in detail["seasons"] for e in season["episodes"]}
     assert [episodes[i]["state"] for i in (701, 702, 703, 704, 801)] == ["complete", "missing", "missing", "unmonitored", "unaired"]
     assert episodes[703]["queue"] == "downloading"
-    assert [i for i, e in episodes.items() if e["selectable"]] == [702]
+    assert [i for i, e in episodes.items() if e["selectable"]] == [801, 702]
+    assert detail["selectable"] == 1
     assert detail["item"]["fanart"] == "https://img.example/fanart.jpg"
     assert [season["open"] for season in detail["seasons"]] == [False, True, True]
 
@@ -185,11 +186,11 @@ def test_movie_page_offers_download_for_a_missing_movie(client, arr):
     assert 'data-am-movie="31"' in page and "Select for download" in page
 
 
-def test_upcoming_episodes_and_movies_can_be_checked_but_not_picked(client, arr):
+def test_upcoming_episodes_and_movies_can_be_checked_and_picked_one_by_one(client, arr):
     series, movie = client.get("/arr/series/7/").content.decode(), client.get("/arr/movie/33/").content.decode()
 
-    assert 'data-am-check-episode="801"' in series and 'data-am-episode="801"' not in series
-    assert 'data-am-check-movie="33"' in movie and "data-am-movie=" not in movie
+    assert 'data-am-check-episode="801"' in series and 'data-am-episode="801" data-am-upcoming' in series
+    assert 'data-am-check-movie="33"' in movie and 'data-am-movie="33"' in movie
     assert 'data-am-check-episode="704"' not in series
 
 
@@ -293,13 +294,13 @@ def test_movie_page_marks_its_row_for_live_updates(client, arr):
     assert 'data-states-url="/api/arr/missing/states/"' in page
 
 
-def test_movie_that_cannot_be_downloaded_now_has_no_checkbox_for_a_live_update_to_enable(client, arr):
+def test_upcoming_movie_cannot_be_picked_again_while_it_downloads(client, arr):
     _queue("radarr_33", ArrMediaRequest.Status.DOWNLOADING)
 
     page = client.get("/arr/movie/33/").content.decode()
 
     assert 'data-am-key="radarr_33" data-am-state="downloading"' in page
-    assert "data-am-movie" not in page
+    assert 'data-am-movie="33" disabled' in page
 
 
 def test_title_pages_explain_why_the_last_try_failed(client, arr):

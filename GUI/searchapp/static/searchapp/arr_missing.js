@@ -30,7 +30,7 @@
 
     function scopeLeaves(scopeInput) {
         const container = scopeInput.closest("[data-am-scope-group]") || scopeInput.closest(".am-card");
-        return [...container.querySelectorAll("[data-am-episode]")].filter(input => !input.disabled);
+        return [...container.querySelectorAll("[data-am-episode]:not([data-am-upcoming])")].filter(input => !input.disabled);
     }
 
     function syncScopes() {
@@ -75,7 +75,7 @@
     }));
 
     function visibleLeaves() {
-        return leaves().filter(input => !input.disabled && !input.closest("[data-am-item]").hidden);
+        return leaves().filter(input => !input.disabled && !("amUpcoming" in input.dataset) && !input.closest("[data-am-item]").hidden);
     }
     document.getElementById("am-select-all")?.addEventListener("click", () => {
         visibleLeaves().forEach(input => { input.checked = true; });
