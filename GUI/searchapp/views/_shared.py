@@ -52,6 +52,7 @@ from .._download_infra import (
 )
 from ..library_index import forget
 from ..models import WatchlistItem
+from ..templatetags.cinema_extras import provider
 
 logger = logging.getLogger(__name__)
 
@@ -603,6 +604,7 @@ def _handle_series_download(request: HttpRequest) -> HttpResponse:
 def _tag_anime_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Flag downloads coming from an anime service, for display only."""
     for entry in entries:
+        entry["site_label"] = provider(entry.get("site"))
         try:
             if _is_anime_source(str(entry.get("site") or "").strip().lower()):
                 entry["is_anime"] = True

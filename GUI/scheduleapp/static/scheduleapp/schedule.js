@@ -57,6 +57,7 @@
         document.body.appendChild(node);
         toastTimer = setTimeout(() => node.remove(), 6000);
     }
+    window.CN.toast = toast;
 
     // CN.fetchJSON rejects a login page or a 401 instead of reading it as success.
     function post(url, data) {

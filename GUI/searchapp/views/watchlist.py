@@ -24,6 +24,14 @@ def _usable_quality(request: HttpRequest, source_alias: str, quality: str) -> st
     return quality
 
 
+def _watchlist_reply(request: HttpRequest, item: WatchlistItem | None = None) -> HttpResponse:
+    if "application/json" not in request.headers.get("Accept", ""):
+        return redirect("watchlist")
+    notes = [{"level": note.level_tag, "text": str(note)} for note in messages.get_messages(request)]
+    saved = {"quality": item.preferred_quality, "auto_status": item.auto_status} if item else None
+    return JsonResponse({"messages": notes, "item": saved})
+
+
 @require_http_methods(["POST"])
 def set_watchlist_polling_interval(request: HttpRequest) -> HttpResponse:
     """Save the interval and reschedule the automatic check."""
@@ -37,16 +45,16 @@ def set_watchlist_polling_interval(request: HttpRequest) -> HttpResponse:
     allowed = {minutes * 60 for minutes in WATCHLIST_INTERVALS}
     if value not in allowed:
         messages.error(request, "Invalid interval.")
-        return redirect("watchlist")
+        return _watchlist_reply(request)
 
     try:
         set_interval_seconds(value)
     except OSError:
         logger.exception("Could not save watchlist interval")
         messages.error(request, "Could not save the check interval. Please retry.")
-        return redirect("watchlist")
+        return _watchlist_reply(request)
     messages.success(request, "Check interval updated.")
-    return redirect("watchlist")
+    return _watchlist_reply(request)
 
 
 @require_http_methods(["POST"])
@@ -94,7 +102,7 @@ def add_to_watchlist(request: HttpRequest) -> HttpResponse:
                 is_movie=is_movie,
                 preferred_quality=quality,
                 auto_enabled=request.POST.get("auto_enabled") == "on",
-                auto_all_seasons=not is_movie and scope == "all" and request.POST.get("auto_enabled") == "on",
+                auto_all_seasons=not is_movie and scope == "all",
                 auto_season=auto_season,
                 poster_url=poster,
                 tmdb_id=tmdb_id,
@@ -155,11 +163,13 @@ def update_watchlist_auto(request: HttpRequest, item_id: int) -> HttpResponse:
         item = WatchlistItem.objects.get(id=item_id)
     except WatchlistItem.DoesNotExist:
         messages.error(request, "Item not found.")
-        return redirect("watchlist")
+        return _watchlist_reply(request)
 
     from VibraVid.core.utils.quality import normalize_quality
     try:
-        quality = _usable_quality(request, item.source_alias, normalize_quality(request.POST.get("quality")))
+        quality = request.POST.get("quality", "")
+        if quality != item.preferred_quality:
+            quality = _usable_quality(request, item.source_alias, normalize_quality(quality))
         scope = request.POST.get("auto_season", "")
         auto_enabled = request.POST.get("auto_enabled") == "on"
         all_seasons = scope == "all" and not item.is_movie
@@ -169,17 +179,17 @@ def update_watchlist_auto(request: HttpRequest, item_id: int) -> HttpResponse:
         
     except (ValueError, TypeError) as exc:
         messages.error(request, str(exc))
-        return redirect("watchlist")
+        return _watchlist_reply(request)
     
     item.preferred_quality = quality
     item.auto_enabled = auto_enabled
-    item.auto_season = season if auto_enabled else None
-    item.auto_all_seasons = all_seasons if auto_enabled else False
+    item.auto_season = season
+    item.auto_all_seasons = all_seasons
     item.auto_status = "Waiting for next check" if auto_enabled else "Paused"
     item.save(update_fields=["preferred_quality", "auto_enabled", "auto_season", "auto_all_seasons", "auto_status"])
     
     messages.success(request, "Watchlist quality and monitoring updated.")
-    return redirect("watchlist")
+    return _watchlist_reply(request, item)
 
 
 @require_http_methods(["POST"])

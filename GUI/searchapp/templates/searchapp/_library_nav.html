@@ -1,0 +1,5 @@
+<nav class="cn-switch" aria-label="Library sections">
+	<a href="{% url 'arr_library' %}"{% if section == "library" %} aria-current="page"{% endif %}>Library</a>
+	<a href="{% url 'arr_missing' %}"{% if section == "missing" %} aria-current="page"{% endif %}>Missing from library</a>
+	<a href="{% url 'arr_stack' %}"{% if section == "queue" %} aria-current="page"{% endif %}>ARR Queue</a>
+</nav>

@@ -113,7 +113,7 @@
     const activityLook = {
         downloading: ["is-run", "Downloading"], queued: ["is-warn", "Queued"], failed: ["is-dead", "Failed"],
     };
-    const LIVE_IDS = ["lib-stats", "lib-series-n", "lib-movies-n"];
+    const LIVE_IDS = ["lib-series-n", "lib-movies-n"];
     let activityTimer = null;
     let activityBusy = false;
 
