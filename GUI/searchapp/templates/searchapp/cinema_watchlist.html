@@ -23,7 +23,7 @@
 			<label class="cn-tag" for="cn-watch-every">Check every</label>
 			<select name="poll_interval" class="cn-mini" id="cn-watch-every">
 				{% for option in interval_options %}
-				<option value="{{ option.seconds }}" {% if option.minutes == interval_minutes %}selected{% endif %}>{% if option.hours %}{{ option.hours }} h{% else %}{{ option.minutes }} min{% endif %}</option>
+				<option value="{{ option.seconds }}" {% if option.minutes == interval_minutes %}selected{% endif %}{% if not option.selectable %} disabled{% endif %}>{% if option.hours %}{{ option.hours }} h{% else %}{{ option.minutes }} min{% endif %}</option>
 				{% endfor %}
 			</select>
 		</form>
@@ -93,10 +93,16 @@
 							{% for season in item.season_numbers %}
 							<option value="{{ season }}" {% if not item.auto_all_seasons and item.auto_season == season %}selected{% endif %}>Season {{ season }}</option>
 							{% endfor %}
+							{% if item.auto_season is not None and not item.auto_all_seasons and item.auto_season not in item.season_numbers %}
+							<option value="{{ item.auto_season }}" selected>Season {{ item.auto_season }}</option>
+							{% endif %}
 						</select>
 						{% endif %}
 						<select name="quality" class="cn-mini" aria-label="Desired video quality">
 							<option value="">Use config</option>
+							{% if item.quality and item.quality not in quality_targets %}
+							<option value="{{ item.quality }}" selected>{{ item.quality }}</option>
+							{% endif %}
 							{% for quality in quality_targets %}
 							<option value="{{ quality }}" {% if item.quality == quality %}selected{% endif %}>{{ quality }}</option>
 							{% endfor %}
@@ -174,16 +180,20 @@
     });
     const interval = document.getElementById("cn-watch-every");
     let savedInterval = interval.value;
-    interval.addEventListener("change", async () => {
-        const wanted = interval.value;
-        try {
-            await save(interval.form);
-            savedInterval = wanted;
-            CN.toast("Check interval updated.");
-        } catch (error) {
-            interval.value = savedInterval;
-            CN.toast(error.message, {bad: true});
-        }
+    let intervalSave = Promise.resolve();
+    interval.addEventListener("change", () => {
+        intervalSave = intervalSave.then(async () => {
+            const wanted = interval.value;
+            if (wanted === savedInterval) return;
+            try {
+                await save(interval.form);
+                savedInterval = wanted;
+                CN.toast("Check interval updated.");
+            } catch (error) {
+                if (interval.value === wanted) interval.value = savedInterval;
+                CN.toast(error.message, {bad: true});
+            }
+        });
     });
     // Poll only while a check runs (the page reloads when one is started) and the tab is visible.
     let scanning = button.hasAttribute("aria-busy");

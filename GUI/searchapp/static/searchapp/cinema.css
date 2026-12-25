@@ -679,7 +679,7 @@ button.cn-ln { width: 100%; border: 0; font: inherit; color: inherit; text-align
   transition: background-color var(--cn-t) var(--cn-ease-out), color var(--cn-t-fast) ease;
 }
 .cn-switch :is(button, a):hover { color: var(--cn-white); background: rgba(var(--cn-bone-a), .05); }
-.cn-switch :is([aria-selected="true"], [aria-current="page"]) { color: var(--cn-void); background: var(--cn-white); font-weight: 600; }
+.cn-switch :is(button, a):is([aria-selected="true"], [aria-current="page"]) { color: var(--cn-void); background: var(--cn-white); font-weight: 600; }
 @media (min-width: 768px) { .cn-switch { display: inline-flex; } }
 .cn-panel:not([hidden]) { animation: cn-rise var(--cn-t) var(--cn-ease-out) both; }
 

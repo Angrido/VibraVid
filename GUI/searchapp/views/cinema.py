@@ -113,7 +113,7 @@ def cinema_watchlist(request: HttpRequest) -> HttpResponse:
     from ..watchlist_auto import WATCHLIST_INTERVALS, _get_interval_seconds, watchlist_scan_running
 
     items = _watchlist_tiles()
-    interval = _get_interval_seconds()
+    interval = _get_interval_seconds() // 60
     ceiling = max_selectable_quality()
     targets = set(selectable_qualities())  # standard steps up to the ceiling (1440p = 2K, 2160p = 4K)
     targets.update(i["quality"] for i in items
@@ -127,8 +127,11 @@ def cinema_watchlist(request: HttpRequest) -> HttpResponse:
         "items": items,
         "new_count": sum(1 for i in items if i["is_new"]),
         "auto_count": sum(1 for i in items if i["auto"]),
-        "interval_minutes": int(interval // 60) if interval else 0,
-        "interval_options": [{"seconds": m * 60, "minutes": m, "hours": m // 60} for m in WATCHLIST_INTERVALS],
+        "interval_minutes": interval,
+        "interval_options": [
+            {"seconds": m * 60, "minutes": m, "hours": 0 if m % 60 else m // 60, "selectable": m in WATCHLIST_INTERVALS}
+            for m in sorted({*WATCHLIST_INTERVALS, interval})
+        ],
     })
 
 

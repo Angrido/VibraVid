@@ -562,3 +562,26 @@ def test_queue_row_actions_are_reachable_without_sideways_scroll(page, failed_ar
     for name in ("Retry", "Delete"):
         box = page.get_by_role("button", name=name).bounding_box()
         assert box["x"] >= 0 and box["x"] + box["width"] <= page.viewport_size["width"], (name, box)
+
+
+def test_quality_check_on_a_card_uses_the_download_form(page, site_name):
+    search_for(page, "a", site_name)
+    card = page.locator("#cn-results .cn-tile[data-is-movie=true]").first
+    card.locator(".cn-pick form").evaluate("""form => {
+        const audio = document.createElement("input");
+        Object.assign(audio, {type: "hidden", name: "audio_language", value: "jpn"});
+        form.append(audio);
+    }""")
+    card.locator("summary").click()
+    with page.expect_request("**/available-qualities/") as sent:
+        card.locator(".cn-quality-check").click()
+    assert "jpn" in sent.value.post_data
+
+
+def test_selected_section_stays_highlighted_under_the_pointer(page):
+    page.goto("/arr/")
+    current = page.get_by_role("navigation", name="Library sections").locator("[aria-current=page]")
+    before = current.evaluate("link => getComputedStyle(link).backgroundColor")
+    current.hover()
+    page.wait_for_timeout(400)
+    assert current.evaluate("link => getComputedStyle(link).backgroundColor") == before

@@ -12,7 +12,7 @@
         input.disabled = false;
     }
     function sourceForm(picker) {
-        return picker.closest(".cn-tile")?.querySelector("form") ||
+        return picker.closest(".cn-tile")?.querySelector(".cn-pick form") ||
             document.querySelector(".cn-series-actions form");
     }
     function reportError(picker, message) {
