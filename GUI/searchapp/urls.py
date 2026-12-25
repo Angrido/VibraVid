@@ -88,6 +88,7 @@ urlpatterns = [
     path("api/version/update/", views.trigger_update, name="trigger_update"),
     path("api/binaries/update/", views.trigger_binaries_update, name="trigger_binaries_update"),
     path("api/dependencies/", views.dependencies_status, name="dependencies_status"),
+    path("api/dependencies/install/", views.install_dependency, name="install_dependency"),
     path("api/imp-service/refresh/", views.refresh_external_import, name="refresh_external_import"),
 
     # Telegram bot bridge (docker/telegram_bot/, trigger-download only — see api_bot.py)

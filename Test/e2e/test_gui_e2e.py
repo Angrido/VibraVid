@@ -447,6 +447,39 @@ def test_tool_status_stays_inside_the_binaries_list(page):
     assert inner["x"] + inner["width"] <= outer["x"] + outer["width"]
 
 
+def test_missing_tools_are_installed_with_one_click(page):
+    installed = set()
+
+    def install(route):
+        name = route.request.post_data_json["name"]
+        if name == "mkvmerge":
+            route.fulfill(json={"success": False, "command": "sudo apt install mkvtoolnix"})
+            return
+        installed.add(name)
+        if name == "yt-dlp":
+            route.abort()
+            return
+        route.fulfill(json={"success": True})
+
+    page.route("**/api/dependencies/", lambda route: route.fulfill(json={"dependencies": [
+        {"name": name, "version": "", "path": f"/tools/{name}" if name in installed else None, "required": name == "mkvmerge",
+         "found": name in installed}
+        for name in ("mkvmerge", "yt-dlp", "deno")
+    ]}))
+    page.route("**/api/dependencies/install/", install)
+    page.goto("/settings/#plug")
+
+    page.get_by_role("button", name="Install deno").click()
+    expect(page.locator("#cn-binaries-msg")).to_have_text("Installed: deno.")
+    expect(page.get_by_role("button", name="Install deno")).to_have_count(0)
+
+    page.get_by_role("button", name="Install missing tools").click()
+    expect(page.locator("#cn-binaries-msg")).to_contain_text("Could not install: mkvmerge. Details")
+    expect(page.locator("#cn-binaries-msg")).to_contain_text("sudo apt install mkvtoolnix")
+    assert installed == {"deno", "yt-dlp"}
+    expect(page.get_by_role("button", name="Install mkvmerge")).to_be_enabled()
+
+
 def test_season_checkbox_sits_beside_its_button_and_batch_download_asks_first(page, site_name):
     open_series(page, site_name)
     assert page.locator("button input").count() == 0

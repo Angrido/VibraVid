@@ -199,6 +199,29 @@ def dependencies_status(request: HttpRequest) -> JsonResponse:
 
 
 @require_http_methods(["POST"])
+def install_dependency(request: HttpRequest) -> JsonResponse:
+    from VibraVid.setup.dependencies import DEPENDENCY_GROUPS, manual_install_command
+    from VibraVid.utils.upload import update
+
+    try:
+        name = str(json.loads(request.body.decode("utf-8")).get("name") or "")
+    except (ValueError, UnicodeDecodeError, AttributeError):
+        name = ""
+    if name not in DEPENDENCY_GROUPS:
+        return JsonResponse({"success": False, "error": "Unknown tool."}, status=400)
+
+    try:
+        installed = update.install_dependency(name)
+    except Exception:
+        logger.exception("Installation of %s failed", name)
+        installed = False
+
+    if installed:
+        return JsonResponse({"success": True})
+    return JsonResponse({"success": False, "command": manual_install_command(DEPENDENCY_GROUPS[name])})
+
+
+@require_http_methods(["POST"])
 @require_service_upload
 def refresh_external_import(request: HttpRequest) -> JsonResponse:
     """Check the git sources of `imp_service` now, apply any newer commit and reload the services."""
@@ -235,5 +258,5 @@ __all__ = [
     'site_status',
     'apply_site_domain',
     'registry_status', 'site_cli_options_schema', 'reload_config',
-    'check_updates', 'trigger_binaries_update', 'dependencies_status', 'refresh_external_import', 'trigger_update',
+    'check_updates', 'trigger_binaries_update', 'dependencies_status', 'install_dependency', 'refresh_external_import', 'trigger_update',
 ]

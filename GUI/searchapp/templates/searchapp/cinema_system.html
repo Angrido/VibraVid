@@ -319,6 +319,7 @@
 				</div>
 				<div class="cn-row">
 					<p class="cn-note cn-grow" id="cn-binaries-msg" role="status"></p>
+					<button class="cn-cta is-ghost" type="button" id="cn-deps-install" hidden>Install missing tools</button>
 					<button class="cn-cta is-ghost" type="button" id="cn-binaries">Update binaries</button>
 				</div>
 			</div>
@@ -364,6 +365,7 @@
 	var URL_REMOVE   = "{% url 'remove_service' %}";
 	var URL_BINARIES = "{% url 'trigger_binaries_update' %}";
 	var URL_DEPENDENCIES = "{% url 'dependencies_status' %}";
+	var URL_INSTALL = "{% url 'install_dependency' %}";
 	var URL_IMPORT = "{% url 'refresh_external_import' %}";
 	var URL_CLI_OPTIONS = "{% url 'site_cli_options_schema' %}";
 	var URL_SITE_STATUS = "{% url 'site_status' %}";
@@ -1004,6 +1006,9 @@
 	});
 
 	// ── Binaries ──────────────────────────────────────────────────────────────
+	var missingTools = [];
+	var installing = false;
+
 	function depRow(dep) {
 		var row = document.createElement("div");
 		row.className = "cn-ln is-flat";
@@ -1013,7 +1018,7 @@
 		name.className = "cn-t";
 		name.textContent = dep.name + (dep.version ? " " + dep.version : "");
 		var where = document.createElement("span");
-		where.className = "cn-s cn-ln-path";
+		where.className = dep.path ? "cn-s cn-ln-path" : "cn-s";
 		where.textContent = dep.path || (dep.required ? t("Required, not found") : t("Optional, not installed"));
 		if (dep.path) where.title = dep.path;
 		grow.appendChild(name);
@@ -1023,8 +1028,62 @@
 		badge.textContent = dep.found ? "OK" : t("Missing");
 		row.appendChild(grow);
 		row.appendChild(badge);
+		if (!dep.found) {
+			var install = document.createElement("button");
+			install.type = "button";
+			install.className = "cn-cta is-ghost is-sm";
+			install.textContent = t("Install");
+			install.setAttribute("aria-label", t("Install {name}").replace("{name}", dep.name));
+			install.disabled = installing;
+			install.addEventListener("click", function () { installTools([dep.name], install); });
+			row.appendChild(install);
+		}
 		return row;
 	}
+
+	function lockInstallButtons(locked) {
+		installing = locked;
+		el("cn-binaries").disabled = locked;
+		el("cn-deps-install").disabled = locked;
+		el("cn-deps").querySelectorAll("button").forEach(function (b) { b.disabled = locked; });
+	}
+
+	function installTools(names, btn) {
+		var msg = el("cn-binaries-msg"), failed = [], hints = [];
+		lockInstallButtons(true);
+		btn.setAttribute("aria-busy", "true");
+		names.reduce(function (previous, name) {
+			return previous.then(function () {
+				say(msg, t("Installing {name}…").replace("{name}", name));
+				return post(URL_INSTALL, JSON.stringify({ name: name }), true)
+					.catch(function () { return { success: false }; })
+					.then(function (data) {
+						if (data.success) return;
+						failed.push(name);
+						if (data.error && hints.indexOf(data.error) < 0) hints.push(data.error);
+						if (data.command) {
+							var hint = t("From a terminal: {command}").replace("{command}", data.command);
+							if (hints.indexOf(hint) < 0) hints.push(hint);
+						}
+					});
+			});
+		}, Promise.resolve())
+			.then(loadDependencies)
+			.then(function () {
+				failed = failed.filter(function (name) { return missingTools.indexOf(name) >= 0; });
+				if (failed.length) {
+					say(msg, [t("Could not install: {names}. Details in the logs.").replace("{names}", failed.join(", "))].concat(hints).join(" "), "bad");
+				} else {
+					say(msg, t("Installed: {names}.").replace("{names}", names.join(", ")), "good");
+				}
+			})
+			.finally(function () {
+				btn.removeAttribute("aria-busy");
+				lockInstallButtons(false);
+			});
+	}
+
+	el("cn-deps-install").addEventListener("click", function () { installTools(missingTools, this); });
 
 	function loadDependencies() {
 		var list = el("cn-deps"), warn = el("cn-deps-warn");
@@ -1033,6 +1092,8 @@
 			.then(function (data) {
 				var deps = data.dependencies || [];
 				list.replaceChildren.apply(list, deps.map(depRow));
+				missingTools = deps.filter(function (d) { return !d.found; }).map(function (d) { return d.name; });
+				el("cn-deps-install").hidden = missingTools.length === 0;
 				var missing = deps.filter(function (d) { return d.required && !d.found; })
 					.map(function (d) { return d.name; });
 				warn.hidden = missing.length === 0;
@@ -1050,8 +1111,8 @@
 	loadDependencies();
 
 	el("cn-binaries").addEventListener("click", function () {
-		var btn = this, msg = el("cn-binaries-msg");
-		btn.disabled = true;
+		var msg = el("cn-binaries-msg");
+		lockInstallButtons(true);
 		say(msg, "Checking…");
 		post(URL_BINARIES, null, false)
 			.then(function (data) {
@@ -1066,7 +1127,7 @@
 				return loadDependencies();
 			})
 			.catch(function (err) { say(msg, "Failed: " + err.message, "bad"); })
-			.finally(function () { btn.disabled = false; });
+			.finally(function () { lockInstallButtons(false); });
 	});
 
 	// ── External import (imp_service git sources) ─────────────────────────────
