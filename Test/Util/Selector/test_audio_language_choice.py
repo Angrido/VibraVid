@@ -40,6 +40,7 @@ def audio_config(monkeypatch):
     ("l=fra|deu:c=aac", ["fr", "de"]),
     ("eng-US|eng-GB", ["en-US", "en-GB"]),
     ("ita|best", ["it"]),
+    ("default|ita|ita_ad", ["it"]),
     ("all", []),
 ])
 def test_choices_come_from_config_grammar(raw, expected):
@@ -52,6 +53,12 @@ def test_all_flattens_configured_languages_without_exclusive_priority(audio_conf
     assert audio_filter_for_selection("eng") == "en"
     with pytest.raises(ValueError):
         normalize_audio_language("jpn")
+
+
+def test_all_keeps_the_original_audio_and_the_description_of_the_config(audio_config):
+    audio_config["value"] = "default|ita|ita_ad"
+    assert audio_filter_for_selection("all") == "default|it|ita_ad"
+    assert audio_filter_for_selection("ita") == "it"
 
 
 def test_all_config_can_choose_a_provider_reported_language(audio_config):

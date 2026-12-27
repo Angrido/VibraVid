@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 from VibraVid.core.ui.tracker import context_tracker
 from VibraVid.core.utils.language import LANGUAGES, canonical_iso639_2, resolve_iso639_1, resolve_language_display_name
-from VibraVid.core.utils.selector import _matches_lang, filter_language_groups
+from VibraVid.core.utils.selector import _matches_lang, filter_language_groups, filter_language_order
 from VibraVid.utils import config_manager
 
 
@@ -26,7 +26,7 @@ def configured_audio_languages(raw: str | None = None) -> list[dict[str, str]]:
     choices = {}
     for group in filter_language_groups(raw or "", "audio"):
         for token in re.split(r"[|\s]+", group):
-            code = language_code(token)
+            code = language_code(token.lower().removesuffix("_ad"))
             if code and code not in choices:
                 name = resolve_language_display_name(code)
                 if "-" in code:
@@ -47,12 +47,18 @@ def normalize_audio_language(value: str | None) -> str | None:
     raise ValueError("Choose an audio language from the configured languages.")
 
 
+def _is_track_token(token: str) -> bool:
+    return token.lower() == "default" or token.lower().endswith("_ad")
+
+
 def audio_filter_for_selection(value: str | None) -> str | None:
     value = normalize_audio_language(value)
     if value is None or value == "auto":
         return None
     if value == "all":
-        return "|".join(choice["code"] for choice in configured_audio_languages()) or "all"
+        raw = config_manager.config.get("DOWNLOAD", "select_audio", default="") or ""
+        tokens = [token if _is_track_token(token) else language_code(token) for token in filter_language_order(raw, "audio")]
+        return "|".join(dict.fromkeys(token for token in tokens if token)) or "all"
     return value
 
 
