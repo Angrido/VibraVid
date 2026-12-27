@@ -215,6 +215,7 @@
 		<p class="cn-empty">No seasons to show.</p>
 	{% endfor %}
 </div>
+{% if not series.is_album %}{% include "searchapp/track_dialog.html" %}{% endif %}
 {% endblock %}
 
 

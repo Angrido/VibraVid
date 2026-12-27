@@ -212,6 +212,22 @@ class StreamingCommunityAPI(BaseStreamingAPI):
                 languages[code] = {"code": code, "name": resolve_language_display_name(code), "source": "catalog"}
         return list(languages.values())
 
+    def get_available_tracks(self, media_item: Entries, season: int | None = None, episode: int | None = None) -> list[dict]:
+        from VibraVid.core.ui.manual_tracks import describe_track
+        from VibraVid.core.utils.selector import StreamSelector, StreamSelectorFormatter
+        from VibraVid.core.utils.track_order import effective_select_filter
+
+        streams = [stream for stream in self._inspection_streams(media_item, season, episode) if stream.type != "image"]
+        for stream in streams:
+            stream.selected = False
+        StreamSelector(
+            config_manager.config.get("DOWNLOAD", "select_video"),
+            effective_select_filter("audio"),
+            effective_select_filter("subtitle"),
+            formatter=StreamSelectorFormatter(),
+        ).apply(streams)
+        return [describe_track(stream, index) for index, stream in enumerate(streams)]
+
     def start_download(self, media_item: Entries, season: str | None = None, episodes: str | None = None) -> bool:
         """Start downloading from StreamingCommunity."""
         search_fn = self._get_search_fn()

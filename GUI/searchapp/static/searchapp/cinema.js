@@ -169,7 +169,52 @@
 		};
 	}
 
+	function readableLanguage(value) {
+		var raw = String(value || "").trim();
+		if (!raw || raw.toLowerCase() === "und") return tr("Unknown");
+		try {
+			var name = new Intl.DisplayNames([document.documentElement.lang || "en"], { type: "language" })
+				.of(new Intl.Locale(raw).minimize().toString());
+			return name.charAt(0).toUpperCase() + name.slice(1);
+		} catch (_) {
+			return raw;
+		}
+	}
+
+	var CODEC_NAMES = [["avc", "H.264"], ["hev1", "HEVC"], ["hvc1", "HEVC"], ["dvh", "Dolby Vision"], ["av01", "AV1"], ["vp09", "VP9"],
+		["mp4a", "AAC"], ["ec-3", "Dolby Digital Plus"], ["ac-3", "Dolby Digital"], ["opus", "Opus"]];
+
+	function readableCodec(track) {
+		var codecs = String(track.codecs || "");
+		if (track.type === "video") codecs = codecs.split(",")[0];
+		var known = CODEC_NAMES.find(function (entry) { return codecs.toLowerCase().indexOf(entry[0]) === 0; });
+		return known ? known[1] : codecs;
+	}
+
+	function trackRow(track, inputType, showType) {
+		var row = document.createElement("label");
+		row.className = "cn-manual-track-row";
+		var input = document.createElement("input");
+		input.type = inputType;
+		input.value = String(track.index);
+		input.checked = !!track.selected;
+		var details = [showType ? String(track.type || "").toUpperCase() : "",
+			track.height ? track.height + "p" : track.resolution,
+			track.type !== "video" ? readableLanguage(track.language) : "",
+			readableCodec(track), track.video_range, track.channels ? track.channels + "ch" : "",
+			track.bitrate ? (track.bitrate / 1000000).toFixed(2) + " Mbps" : "",
+			track.forced ? "forced" : "", track.cc ? "CC" : "",
+			track.sdh ? "SDH" : "", track.hi ? "HI" : "",
+			track.ad ? "AD" : ""].filter(Boolean).join(" · ");
+		var caption = document.createElement("span");
+		caption.textContent = details || "Track " + (track.index + 1);
+		caption.title = track.language ? "Original language code: " + track.language : "";
+		row.append(input, caption);
+		return row;
+	}
+
 	global.CN = {
+		readableLanguage: readableLanguage, trackRow: trackRow,
 		esc: esc, duotone: duotone, titleize: titleize, pct: pct, paint: paint,
 		fetchJSON: fetchJSON, confirm: confirmAction, closeOnBackdrop: closeOnBackdrop, poll: poll
 	};

@@ -1,8 +1,17 @@
 """Thread-safe, one-shot manual track selection for GUI download workers."""
 
+import json
+import logging
 import threading
 import time
 import uuid
+from types import SimpleNamespace
+
+from VibraVid.core.utils.quality import stream_quality
+
+logger = logging.getLogger(__name__)
+
+MAX_CHOSEN_TRACKS = 200
 
 
 class TrackSelectionError(RuntimeError):
@@ -16,7 +25,7 @@ def _as_int(value):
         return 0
 
 
-def _describe(stream, index):
+def describe_track(stream, index):
     """Expose track metadata only, never URLs, cookies or DRM secrets."""
     return {
         "index": index,
@@ -51,18 +60,53 @@ def selected_track_metadata(streams):
             continue
         if getattr(stream, "type", "") not in {"video", "audio", "subtitle"}:
             continue
-        info = _describe(stream, len(output))
+        info = describe_track(stream, len(output))
         output.append({key: info[key] for key in fields})
         if len(output) == 48:
             break
     return output
 
 
+def parse_chosen_tracks(raw: str | None) -> list[dict]:
+    if not raw:
+        return []
+    chosen = json.loads(raw)
+    if not isinstance(chosen, list) or len(chosen) > MAX_CHOSEN_TRACKS:
+        raise ValueError("Invalid track selection")
+    expected = describe_track(None, 0)
+    for track in chosen:
+        if not isinstance(track, dict) or any(type(track.get(key)) is not type(value) for key, value in expected.items()):
+            raise ValueError("Invalid track selection")
+    return [{key: track[key] for key in expected} for track in chosen]
+
+
+def _traits(track: dict) -> tuple:
+    quality = stream_quality(SimpleNamespace(**track)) if track["type"] == "video" else ""
+    return (quality, *(track[key] for key in ("type", "language", "video_range", "forced", "sdh", "cc", "hi", "ad")))
+
+
+def _match_chosen_tracks(chosen: list[dict], offered: list[dict]) -> set[int] | None:
+    selected = set()
+    for wanted in chosen:
+        candidates = [track for track in offered if _traits(track) == _traits(wanted)]
+        if candidates:
+            closest = max(candidates, key=lambda track: (
+                sum(track[key] == wanted[key] for key in ("codecs", "channels", "default", "width", "height")),
+                -abs(track["bitrate"] - wanted["bitrate"]),
+            ))
+            selected.add(closest["index"])
+        elif wanted["type"] == "subtitle":
+            logger.warning("Chosen subtitle %s is not available here, downloading without it", wanted["language"] or "und")
+        else:
+            return None
+    return selected or None
+
+
 class _Pending:
     def __init__(self, download_id, streams):
         self.download_id = download_id
         self.token = uuid.uuid4().hex
-        self.tracks = [_describe(stream, i) for i, stream in enumerate(streams)]
+        self.tracks = [describe_track(stream, i) for i, stream in enumerate(streams)]
         self.event = threading.Event()
         self.selected = None
 
@@ -89,11 +133,17 @@ class ManualTrackBroker:
         self._lock = threading.RLock()
         self._requests = {}
         self._remembered = {}
+        self._preselected = {}
+
+    def preselect(self, download_id: str, chosen: list[dict]) -> None:
+        with self._lock:
+            self._preselected[download_id] = chosen
 
     def forget(self, download_id):
         """Discard the remembered choice when a job completes or is cancelled."""
         with self._lock:
             self._remembered.pop(download_id, None)
+            self._preselected.pop(download_id, None)
 
     def list_pending(self):
         with self._lock:
@@ -130,6 +180,9 @@ class ManualTrackBroker:
             remembered = self._remembered.get(download_id)
             if remembered is not None and remembered[0] == key:
                 selected = remembered[1]
+            else:
+                selected = _match_chosen_tracks(self._preselected.get(download_id, []), req.tracks)
+            if selected is not None:
                 for index, stream in enumerate(streams):
                     stream.selected = index in selected
                 return set(selected)

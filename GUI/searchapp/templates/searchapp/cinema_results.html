@@ -155,15 +155,7 @@
 		</div>
 
 		<div class="cn-empty" id="cn-nokind" role="status" hidden>No results of this type.</div>
-		<dialog id="cn-movie-audio-dialog" class="cn-audio-dialog" aria-labelledby="cn-audio-dialog-title" aria-describedby="cn-audio-dialog-movie">
-			<h2 id="cn-audio-dialog-title">Choose download audio</h2>
-			<p id="cn-audio-dialog-movie" class="cn-cap"></p>
-			{% include "searchapp/audio_picker.html" %}
-			<div class="cn-audio-dialog-actions">
-				<button type="button" class="cn-mini" data-audio-cancel>Cancel</button>
-				<button type="button" class="cn-mini is-mark" data-audio-download>Download</button>
-			</div>
-		</dialog>
+		{% include "searchapp/track_dialog.html" %}
 	{% else %}
 		<div class="cn-empty is-hero">
 			<svg class="cn-ico is-lg" aria-hidden="true"><use href="#i-search"/></svg>

@@ -198,18 +198,7 @@
         return {episode: "Stop episode", season: "Stop season", seasons: "Stop seasons"}[item.stop_scope] || "Stop";
     }
 
-    function readableLanguage(value) {
-        var raw = String(value || "").trim();
-        if (!raw || raw.toLowerCase() === "und") return "Unknown";
-        var iso = raw.toLowerCase().split(/[-_]/)[0];
-        var names = {
-            it: "Italian", ita: "Italian", en: "English", eng: "English",
-            fr: "French", fra: "French", fre: "French", de: "German", deu: "German",
-            ger: "German", es: "Spanish", spa: "Spanish", pt: "Portuguese",
-            por: "Portuguese", ja: "Japanese", jpn: "Japanese",
-        };
-        return names[iso] || raw;
-    }
+    var readableLanguage = CN.readableLanguage;
 
     function selectedTrackFacts(item) {
         var tracks = Array.isArray(item.selected_tracks) ? item.selected_tracks : [];
@@ -614,25 +603,7 @@
             var list = document.createElement("div");
             list.className = "cn-manual-tracks-list";
             request.tracks.forEach(function (track) {
-                var row = document.createElement("label");
-                row.className = "cn-manual-track-row";
-                var checkbox = document.createElement("input");
-                checkbox.type = "checkbox";
-                checkbox.value = String(track.index);
-                checkbox.checked = !!track.selected;
-                var resolution = track.height ? track.height + "p" : track.resolution;
-                var bitrate = track.bitrate ? (track.bitrate / 1000000).toFixed(2) + " Mbps" : "";
-                var details = [String(track.type || "").toUpperCase(),
-                    resolution, track.type !== "video" ? readableLanguage(track.language) : "",
-                    track.codecs, track.channels ? track.channels + "ch" : "", bitrate,
-                    track.forced ? "forced" : "", track.cc ? "CC" : "",
-                    track.sdh ? "SDH" : "", track.hi ? "HI" : "",
-                    track.ad ? "AD" : ""].filter(Boolean).join(" · ");
-                var caption = document.createElement("span");
-                caption.textContent = details || "Track " + (track.index + 1);
-                caption.title = track.language ? "Original language code: " + track.language : "";
-                row.append(checkbox, caption);
-                list.appendChild(row);
+                list.appendChild(CN.trackRow(track, "checkbox", true));
             });
             container.appendChild(list);
             var note = document.createElement("p");

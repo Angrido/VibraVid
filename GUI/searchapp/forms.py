@@ -2,6 +2,7 @@
 
 from django import forms
 
+from VibraVid.core.ui.manual_tracks import parse_chosen_tracks
 from VibraVid.core.utils.audio_selection import normalize_audio_language
 
 from .api import get_available_sites, get_site_categories
@@ -78,6 +79,7 @@ class DownloadForm(forms.Form):
     quality = forms.RegexField(regex=r"^(?:[1-9][0-9]{1,3}p)?$", max_length=5, required=False)
     audio_format = forms.CharField(max_length=16, required=False, label="Formato audio")
     manual_tracks = forms.BooleanField(required=False)
+    chosen_tracks = forms.CharField(required=False)
     audio_language = forms.CharField(max_length=35, required=False)
 
     def clean_audio_language(self):
@@ -85,6 +87,12 @@ class DownloadForm(forms.Form):
             return normalize_audio_language(self.cleaned_data.get("audio_language"))
         except ValueError as exc:
             raise forms.ValidationError(str(exc)) from exc
+
+    def clean_chosen_tracks(self):
+        try:
+            return parse_chosen_tracks(self.cleaned_data.get("chosen_tracks"))
+        except ValueError as exc:
+            raise forms.ValidationError("Invalid track selection.") from exc
 
     def clean_quality(self):
         from VibraVid.core.utils.quality import max_selectable_quality, normalize_quality
