@@ -64,6 +64,8 @@ select_video = "best"
 max_quality = 1080
 # Examples:
 #   "ita|eng"          languages in order of preference
+#   "default|ita"      original audio (the track marked as default, not on DASH) + Italian
+#   "ita|ita_ad"       Italian audio + its audio description
 #   "1ita|2eng"        numbered slots, exclusive priority (skips the download if none is found)
 #   "ita|best"         language with fallback to the best track
 #   "ita,MP4A"         language + codec
@@ -142,6 +144,8 @@ timeout = 15
 max_retry = 4
 # Check SSL certificates (recommended)
 verify = true
+# DNS-over-HTTPS server for searches, metadata and manifests, e.g. "https://cloudflare-dns.com/dns-query" (empty = system DNS)
+doh_url = ""
 use_proxy = false
 # "scrap+down" (scraping and download) or only part of it
 proxy_scope = "scrap+down"

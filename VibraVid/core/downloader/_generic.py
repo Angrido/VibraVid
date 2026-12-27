@@ -43,6 +43,7 @@ from VibraVid.core.utils.selector import (
     _matches_id,
     _matches_lang,
     _matches_res,
+    _names_audio_description,
     _parse_subtitle_lang_requests,
     _subtitle_lang_key,
     _subtitle_matches_request,
@@ -972,11 +973,12 @@ class Generic_Downloader(BaseDownloader):
                     continue
             return len(tokens)
 
+        split_ad = _names_audio_description(audio_filter)
         ordered = sorted(cands, key=lambda s: (getattr(s, "bitrate", 0) or 0, -_pref(s)), reverse=True)
         seen: set = set()
         picks: list = []
         for s in ordered:
-            key = (getattr(s, "language", "") or "und").lower()
+            key = ((getattr(s, "language", "") or "und").lower(), split_ad and bool(getattr(s, "is_ad", False)))
             if key not in seen:
                 seen.add(key)
                 picks.append(s)

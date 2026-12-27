@@ -671,6 +671,10 @@ def _strip_lang_flag_affixes(tag: str) -> str:
     return "-".join(kept)
 
 
+def _names_audio_description(langs: str | None) -> bool:
+    return any(token.endswith("_ad") for token in re.split(r"[|\s]+", (langs or "").lower()))
+
+
 def _matches_lang(s, langs: str) -> bool:
     """
     Match lang tokens against stream.language AND stream.resolved_language.
@@ -678,9 +682,12 @@ def _matches_lang(s, langs: str) -> bool:
     Supports:
     - pipe-separated tokens:  "ita|it"
     - space-separated tokens: "ita it"  (treated identically)
+    - "default": the track the manifest marks as default, whatever its language
     - ISO 639-1 (it, en), ISO 639-2 (ita, eng), BCP-47/region tags (it-IT, en-US) and full language names (Italiano, English) on either side
     """
     tokens = [t.strip().lower() for t in re.split(r"[|\s]+", langs) if t.strip()]
+    is_ad = bool(getattr(s, "is_ad", False))
+    names_ad = _names_audio_description(langs)
     sl = _language(s)
     rl = _resolved_language(s)
     sl_base = _strip_lang_flag_affixes(sl)
@@ -689,12 +696,20 @@ def _matches_lang(s, langs: str) -> bool:
     rl_iso = canonical_iso639_2(rl_base) if rl_base else "und"
 
     for t in tokens:
-        if t.endswith("_ad"):
+        wants_ad = t.endswith("_ad")
+        if wants_ad:
             # "<lang>_ad" asks for the audio description of that language
-            if not getattr(s, "is_ad", False):
+            if not is_ad:
                 continue
             t = t[:-3]
-        
+        elif is_ad and names_ad:
+            continue
+
+        if t == "default":
+            if getattr(s, "default", False) and is_ad == wants_ad:
+                return True
+            continue
+
         if t == sl or t == rl:
             return True
 
@@ -1291,7 +1306,7 @@ class StreamSelector:
         if spec.langs and spec.codec:
             pool = [s for s in audios if _matches_lang(s, spec.langs) and _matches_codec(s, spec.codec)]
             if pool:
-                self._mark_best_per_lang(pool, spec.select_best)
+                self._mark_best_per_lang(pool, spec.select_best, spec.langs)
                 selected = [s for s in pool if s.selected]
                 result.streams = self._apply_default_filter(selected, spec)
                 result.matched_langs = _actual_langs(result.streams) or spec.langs
@@ -1336,7 +1351,7 @@ class StreamSelector:
         if spec.langs:
             pool = [s for s in audios if _matches_lang(s, spec.langs)]
             if pool:
-                self._mark_best_per_lang(pool, spec.select_best)
+                self._mark_best_per_lang(pool, spec.select_best, spec.langs)
                 selected = [s for s in pool if s.selected]
                 result.streams = self._apply_default_filter(selected, spec)
                 result.matched_langs = _actual_langs(result.streams) or spec.langs
@@ -1394,7 +1409,7 @@ class StreamSelector:
             if langs and not result.streams and not self._strict_no_match:
                 # The language is there, only not in the requested codec: keep the language
                 logger.info(f"StreamSelector audio group {group!r}: no match, taking the best track of lang={langs!r}")
-                self._mark_best_per_lang(pool, True)
+                self._mark_best_per_lang(pool, True, langs)
                 result = SelectionResult(streams=[s for s in pool if s.selected])
 
             no_match = no_match or result.no_match
@@ -1431,7 +1446,7 @@ class StreamSelector:
                 logger.info(f"StreamSelector audio slot {slot_num} lang={langs!r} — no match, trying next slot")
                 continue
 
-            self._mark_best_per_lang(pool, True)
+            self._mark_best_per_lang(pool, True, langs)
             selected = [s for s in pool if s.selected]
             result.streams = selected
             result.matched_langs = _actual_langs(selected) or langs
@@ -1648,11 +1663,12 @@ class StreamSelector:
         return result
 
     @staticmethod
-    def _mark_best_per_lang(streams: list, best: bool = True) -> None:
+    def _mark_best_per_lang(streams: list, best: bool = True, langs: str | None = None) -> None:
+        split_ad = _names_audio_description(langs)
         by_lang: dict = {}
         for s in streams:
-            by_lang.setdefault(_language(s) or "und", []).append(s)
-        
+            by_lang.setdefault((_language(s) or "und", split_ad and bool(getattr(s, "is_ad", False))), []).append(s)
+
         for pool in by_lang.values():
             main = [s for s in pool if not getattr(s, "is_ad", False)] or pool
             (max if best else min)(main, key=_bitrate).selected = True
