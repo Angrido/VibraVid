@@ -30,6 +30,7 @@ def describe_track(stream, index):
     return {
         "index": index,
         "type": str(getattr(stream, "type", "") or ""),
+        "name": str(getattr(stream, "name", "") or ""),
         "video_range": str(getattr(stream, "video_range", "") or ""),
         "default": bool(getattr(stream, "default", False)),
         "resolution": str(getattr(stream, "resolution", "") or ""),
@@ -88,11 +89,12 @@ def _traits(track: dict) -> tuple:
 def _match_chosen_tracks(chosen: list[dict], offered: list[dict]) -> set[int] | None:
     selected = set()
     for wanted in chosen:
-        candidates = [track for track in offered if _traits(track) == _traits(wanted)]
+        candidates = [track for track in offered if track["index"] not in selected and _traits(track) == _traits(wanted)]
         if candidates:
             closest = max(candidates, key=lambda track: (
-                sum(track[key] == wanted[key] for key in ("codecs", "channels", "default", "width", "height")),
+                sum(track[key] == wanted[key] for key in ("name", "codecs", "channels", "default", "width", "height")),
                 -abs(track["bitrate"] - wanted["bitrate"]),
+                track["index"] == wanted["index"],
             ))
             selected.add(closest["index"])
         elif wanted["type"] == "subtitle":

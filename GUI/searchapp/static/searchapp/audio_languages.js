@@ -60,6 +60,7 @@
         dialog.querySelector("[data-audio-download]").disabled = checking || (!manual && !!select.selectedOptions[0]?.disabled);
         status.classList.toggle("is-error", !!error);
         status.textContent = error || (checking ? "Checking the available tracks..." : manual ? trackSummary : audioSummary);
+        if (error) status.scrollIntoView({block: "nearest"});
     }
     function renderTracks() {
         const groups = [["video", "Video"], ["audio", "Audio"], ["subtitle", "Subtitles"]].map(([type, title]) => {
@@ -70,9 +71,15 @@
             const legend = document.createElement("legend");
             legend.textContent = title;
             const rows = offered.map(track => window.CN.trackRow(track, type === "video" ? "radio" : "checkbox", false));
+            const captions = rows.map(row => row.textContent);
+            rows.forEach((row, index) => {
+                if (offered[index].name && captions.filter(caption => caption === captions[index]).length > 1)
+                    row.querySelector("span").append(" · " + offered[index].name);
+            });
             if (type === "video") {
+                rows.push(window.CN.trackRow({index: -1, type, resolution: "No video"}, "radio", false));
                 const inputs = rows.map(row => row.querySelector("input"));
-                const preferred = inputs.find(input => input.checked) || inputs[0];
+                const preferred = inputs.find(input => input.checked) || inputs.at(-1);
                 inputs.forEach(input => { input.name = "cn-track-video"; });
                 preferred.checked = true;
             }
@@ -270,12 +277,13 @@
         dialog.querySelector("[data-audio-download]").addEventListener("click", () => {
             const manual = dialog.querySelector("[data-track-toggle]").checked;
             const ticked = [...dialog.querySelectorAll("#cn-track-groups input:checked")].map(input => Number(input.value));
-            if (manual && tracks.length && !ticked.length) {
+            const chosen = tracks.filter(track => ticked.includes(track.index));
+            if (manual && tracks.length && !chosen.length) {
                 refreshDialog("Select at least one track.");
                 return;
             }
             field(movieForm, "audio_language", manual ? checkedChoice : dialog.querySelector("select").value);
-            field(movieForm, "chosen_tracks", manual && tracks.length ? JSON.stringify(tracks.filter(track => ticked.includes(track.index))) : "");
+            field(movieForm, "chosen_tracks", manual && tracks.length ? JSON.stringify(chosen) : "");
             qualityPickerFor(movieForm).querySelector(".cn-manual-tracks").checked = manual;
             dialog.querySelector("select").disabled = true;
             dialog.querySelector("[data-audio-download]").disabled = true;

@@ -72,6 +72,19 @@ def test_two_audio_codecs_of_one_language_stay_distinct():
     assert _choose([offered[0], offered[2]], offered) == {0, 2}
 
 
+def test_identical_tracks_keep_the_ticked_one():
+    offered = [_video(1080), _audio("it"), _audio("it")]
+    broker = ManualTrackBroker()
+    broker.preselect("job", [describe_track(offered[0], 0), describe_track(offered[2], 2)])
+    assert broker.choose("job", offered, timeout=0.01) == {0, 2}
+    assert _choose(offered, offered) == {0, 1, 2}
+
+
+def test_track_name_tells_a_commentary_apart():
+    main, commentary = _audio("it", name="Italiano"), _audio("it", name="Commento")
+    assert _choose([_video(1080), commentary], [commentary, main, _video(1080)]) == {0, 2}
+
+
 def test_missing_subtitle_is_left_out():
     assert _choose([_video(1080), _audio("it"), _subtitle("it")], [_video(1080), _audio("it")]) == {0, 1}
 
@@ -79,6 +92,7 @@ def test_missing_subtitle_is_left_out():
 @pytest.mark.parametrize("episode", [
     [_video(1080), _audio("en")],
     [_video(720), _audio("it")],
+    [_video(1080), _video(720)],
 ])
 def test_missing_audio_or_video_asks_on_the_downloads_page(episode):
     with pytest.raises(TrackSelectionError, match="timed out"):
@@ -138,10 +152,10 @@ def test_inspection_reports_tracks_only_where_the_provider_lists_them(monkeypatc
     assert json.loads(download_module.available_qualities(request).content)["tracks"] == expected
 
 
-def _post_movie(chosen_tracks):
+def _post_movie(chosen_tracks, manual_tracks="on"):
     request = RequestFactory().post("/download/", {
         "source_alias": "streamingcommunity", "item_payload": json.dumps({"name": "Movie", "type": "movie"}),
-        "manual_tracks": "on", "chosen_tracks": chosen_tracks,
+        "manual_tracks": manual_tracks, "chosen_tracks": chosen_tracks,
     })
     request._messages = Mock()
     return download_module.start_download(request)
@@ -155,6 +169,8 @@ def test_movie_download_receives_the_chosen_tracks(monkeypatch):
     assert calls[0]["chosen_tracks"] == chosen
     _post_movie("broken")
     assert len(calls) == 1
+    _post_movie(json.dumps(chosen), manual_tracks="")
+    assert "chosen_tracks" not in calls[1]
 
 
 def test_season_download_receives_the_chosen_tracks(monkeypatch):

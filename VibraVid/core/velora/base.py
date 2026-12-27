@@ -60,6 +60,34 @@ def lang_variants(normalized_lang: str) -> set[str]:
     return variants
 
 
+def configured_selector(custom_filters: dict | None = None, requested_quality: str | None = None) -> StreamSelector:
+    f = custom_filters or {}
+    v_cfg = "best" if requested_quality else f.get("video") or config_manager.config.get("DOWNLOAD", "select_video")
+    a_cfg = effective_select_filter("audio", f)
+    s_cfg = f.get("subtitle") or config_manager.config.get("DOWNLOAD", "select_subtitle")
+
+    def _pref(key: str, default: bool = False, section: str = "DOWNLOAD") -> bool:
+        return bool(f.get(key, config_manager.config.get_bool(section, key, default=default)))
+
+    return StreamSelector(
+        v_cfg,
+        a_cfg,
+        s_cfg,
+        formatter=StreamSelectorFormatter(),
+        prefer_h265=_pref("prefer_h265"),
+        prefer_hdr10=_pref("prefer_hdr10"),
+        prefer_drm=_pref("prefer_drm"),
+        require_drm=_pref("require_drm"),
+        minimum_video_height=0 if requested_quality else int(f.get("minimum_video_height") or config_manager.config.get("DOWNLOAD", "minimum_video_height", default=0) or 0),
+        strict_no_match=context_tracker.skip_no_match,
+        dv_auto=_pref("dv_auto", True, section="CODEC"),
+        mux_dtsx=bool(f.get("mux_dtsx", configured_mux_dtsx())),
+        drop_clear_av=bool(f.get("drop_clear_av", False)),
+        dv_top_tier_tolerance=f.get("dv_top_tier_tolerance"),
+        codec_priority=f.get("codec_priority"),
+    )
+
+
 class BaseMediaDownloader:
     ad_decision_fn = None
 
@@ -526,30 +554,7 @@ class BaseMediaDownloader:
     def _apply_selection(self) -> None:
         f = self.custom_filters or {}
         requested_quality = context_tracker.video_quality
-        v_cfg = "best" if requested_quality else f.get("video") or config_manager.config.get("DOWNLOAD", "select_video")
-        a_cfg = effective_select_filter("audio", f)
-        s_cfg = f.get("subtitle") or config_manager.config.get("DOWNLOAD", "select_subtitle")
-
-        def _pref(key: str, default: bool = False, section: str = "DOWNLOAD") -> bool:
-            return bool(f.get(key, config_manager.config.get_bool(section, key, default=default)))
-
-        selector = StreamSelector(
-            v_cfg,
-            a_cfg,
-            s_cfg,
-            formatter=StreamSelectorFormatter(),
-            prefer_h265=_pref("prefer_h265"),
-            prefer_hdr10=_pref("prefer_hdr10"),
-            prefer_drm=_pref("prefer_drm"),
-            require_drm=_pref("require_drm"),
-            minimum_video_height=0 if requested_quality else int(f.get("minimum_video_height") or config_manager.config.get("DOWNLOAD", "minimum_video_height", default=0) or 0),
-            strict_no_match=context_tracker.skip_no_match,
-            dv_auto=_pref("dv_auto", True, section="CODEC"),
-            mux_dtsx=bool(f.get("mux_dtsx", configured_mux_dtsx())),
-            drop_clear_av=bool(f.get("drop_clear_av", False)),
-            dv_top_tier_tolerance=f.get("dv_top_tier_tolerance"),
-            codec_priority=f.get("codec_priority"),
-        )
+        selector = configured_selector(f, requested_quality)
         selectable = self.streams
         if requested_quality:
             from VibraVid.core.utils.quality import stream_quality

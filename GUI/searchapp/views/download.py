@@ -131,7 +131,7 @@ def start_download(request: HttpRequest) -> HttpResponse:
 
     # Run download
     options = {"manual_tracks": True} if manual_tracks else {}
-    if form.cleaned_data["chosen_tracks"]:
+    if manual_tracks and form.cleaned_data["chosen_tracks"]:
         options["chosen_tracks"] = form.cleaned_data["chosen_tracks"]
     if audio_language:
         options["audio_language"] = audio_language

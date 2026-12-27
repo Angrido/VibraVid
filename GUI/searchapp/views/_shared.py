@@ -509,7 +509,7 @@ def _handle_series_download(request: HttpRequest) -> HttpResponse:
         if not isinstance(item_payload, dict):
             raise TypeError("payload is not an object")
         chosen_tracks = parse_chosen_tracks(request.POST.get("chosen_tracks"))
-        if chosen_tracks:
+        if manual_tracks and chosen_tracks:
             track_options["chosen_tracks"] = chosen_tracks
         audio_language = normalize_audio_language(request.POST.get("audio_language") or item_payload.get("_audio_language"))
         if audio_language:

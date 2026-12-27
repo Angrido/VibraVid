@@ -142,6 +142,7 @@
         const audio = window.CinemaAudio?.selectionFor(form);
         field(form, "quality", quality);
         field(form, "manual_tracks", manual ? "on" : "");
+        if (!manual) field(form, "chosen_tracks", "");
         const action = new URL(form.action, location.href).pathname;
         const watchlist = action === config.watchlistUrl;
         if (watchlist) { field(form, "auto_enabled", "on"); return; }
