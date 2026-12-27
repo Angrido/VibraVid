@@ -1,6 +1,7 @@
 # 17.10.26
 # ruff: noqa: E402
 
+import importlib
 import json
 import os
 import re
@@ -127,3 +128,23 @@ def test_system_page_serves_the_toml_files_and_the_arr_section(client, conf):
     arr = re.search(r'<script id="cn-src-arr" type="application/json">(.*?)</script>', page, re.S)
     assert arr and json.loads(arr.group(1))["provider_fallback"] == tomllib.loads(CONFIG_REF)["ARR"]["provider_fallback"]
     assert "JSON.parse(editor" not in page  # the in-page editors no longer treat the files as JSON
+
+
+@pytest.mark.parametrize("as_patch", [True, False])
+def test_saving_the_login_drops_the_sessions_opened_with_the_old_credentials(client, conf, as_patch):
+    from searchapp.api.base import BaseStreamingAPI
+
+    from VibraVid.services.discoveryplus import client as before
+    from VibraVid.services.raiplay import client as untouched
+
+    before._discovery_client = object()
+    BaseStreamingAPI._scraper_cache["discoveryplus_x"] = (object(), 0.0)
+    content = re.sub(r'(?m)^st = .*$', 'st = "new"', LOGIN_REF, count=1)
+    body = {"patch": {"discoveryplus": {"st": "new"}}} if as_patch else {"content": content}
+
+    assert _post(client, {"file_type": "login", **body}).json()["success"] is True
+
+    after = importlib.import_module("VibraVid.services.discoveryplus.client")
+    assert after._discovery_client is None
+    assert BaseStreamingAPI._scraper_cache == {}
+    assert sys.modules["VibraVid.services.raiplay.client"] is untouched

@@ -7,6 +7,7 @@ import os
 import shutil
 import sys
 import zipfile
+from pathlib import Path
 
 from django.http import HttpRequest, JsonResponse
 from django.views.decorators.http import require_http_methods
@@ -55,6 +56,24 @@ def _reload_service_registries(names: list[str]) -> list[str]:
     except Exception as e:
         errors.append(f"Reload GUI API registry: {e}")
     return errors
+
+
+def _login_sections() -> dict:
+    try:
+        return tomllib.loads(Path(config_manager.login_file_path).read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
+        return {}
+
+
+def _reset_service_sessions(before: dict) -> list[str]:
+    after = _login_sections()
+    changed = sorted(name for name in before.keys() | after.keys() if before.get(name) != after.get(name))
+    if not changed:
+        return []
+    from searchapp.api.base import BaseStreamingAPI
+
+    BaseStreamingAPI._scraper_cache.clear()
+    return _reload_service_registries(changed)
 
 
 def _sites_snapshot() -> dict:
@@ -372,6 +391,7 @@ def save_settings(request: HttpRequest) -> JsonResponse:
             }, status=403)
 
         hidden_before = hidden_services() if file_type == 'config' else None
+        login_before = _login_sections() if file_type == 'login' else {}
 
         backup_path = file_path + ".backup"
         if os.path.exists(file_path):
@@ -407,11 +427,14 @@ def save_settings(request: HttpRequest) -> JsonResponse:
                 for err in _reload_service_registries([]):
                     logger.warning("hidden_services reload: %s", err)
 
-        elif file_type == 'login' and patch is None:
+        elif file_type == 'login':
             try:
-                config_manager.reload_login_only()
+                if patch is None:
+                    config_manager.reload_login_only()
             except Exception as exc:
                 logger.exception("Failed to reload login cache after save: %s", exc)
+            for err in _reset_service_sessions(login_before):
+                logger.warning("login reload: %s", err)
 
         return JsonResponse({
             "success": True,
