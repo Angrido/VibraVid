@@ -21,7 +21,7 @@ from searchapp.api.base import Entries
 
 from VibraVid.cli.command.equivalent_command import equivalent_command_builder
 from VibraVid.core.run_plan import RunPlan
-from VibraVid.core.ui.manual_tracks import manual_track_broker
+from VibraVid.core.ui.manual_tracks import manual_track_broker, parse_chosen_tracks
 from VibraVid.core.ui.tracker import context_tracker, download_tracker
 from VibraVid.core.utils.audio_selection import (
     audio_filter_for_selection,
@@ -268,10 +268,11 @@ def _run_download_in_thread(
     poster: str = None, _submit: bool = True, _metadata: list | None = None,
     _batch_id: str | None = None, quality: str | None = None,
     manual_tracks: bool = False, audio_language: str | None = None,
-    strict_audio: bool = False,
+    strict_audio: bool = False, chosen_tracks: list[dict] | None = None,
 ) -> concurrent.futures.Future | Callable[[], bool]:
     """Register a job, then submit it or return its worker for a sequential batch."""
     from VibraVid.core.utils.quality import normalize_quality
+    manual_tracks = manual_tracks or bool(chosen_tracks)
     quality = normalize_quality(quality) or None
     audio_language = audio_language or item_payload.get("_audio_language")
 
@@ -366,6 +367,8 @@ def _run_download_in_thread(
             context_tracker.defer_manual_tracks = False
             context_tracker.manual_track_on_wait = _release_slot_for_manual_choice if manual_tracks else None
             context_tracker.manual_track_on_confirm = _acquire_slot_after_manual_choice if manual_tracks else None
+            if chosen_tracks:
+                manual_track_broker.preselect(download_id, chosen_tracks)
             context_tracker.download_id = download_id
             context_tracker.site_name = site
             context_tracker.media_type = media_type
@@ -383,6 +386,7 @@ def _run_download_in_thread(
                 "media_type": media_type, "output_path": output_path, "audio_format": audio_format,
                 "poster": poster, "quality": quality, "manual_tracks": manual_tracks,
                 "audio_language": audio_language, "strict_audio": strict_audio,
+                "chosen_tracks": chosen_tracks,
             }
 
             api = get_api(site)
@@ -504,6 +508,9 @@ def _handle_series_download(request: HttpRequest) -> HttpResponse:
         item_payload = json.loads(item_payload_raw)
         if not isinstance(item_payload, dict):
             raise TypeError("payload is not an object")
+        chosen_tracks = parse_chosen_tracks(request.POST.get("chosen_tracks"))
+        if manual_tracks and chosen_tracks:
+            track_options["chosen_tracks"] = chosen_tracks
         audio_language = normalize_audio_language(request.POST.get("audio_language") or item_payload.get("_audio_language"))
         if audio_language:
             track_options["audio_language"] = audio_language

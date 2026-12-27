@@ -1,0 +1,13 @@
+<dialog id="cn-track-dialog" class="cn-audio-dialog" aria-labelledby="cn-track-dialog-title" aria-describedby="cn-track-dialog-name">
+	<h2 id="cn-track-dialog-title">Choose audio and subtitles</h2>
+	<p id="cn-track-dialog-name" class="cn-cap"></p>
+	{% include "searchapp/audio_picker.html" %}
+	<label class="cn-manual-choice" data-track-choice><input type="checkbox" data-track-toggle aria-controls="cn-track-groups">
+		Choose tracks manually
+	</label>
+	<div id="cn-track-groups" class="cn-track-groups" hidden></div>
+	<div class="cn-audio-dialog-actions">
+		<button type="button" class="cn-mini" data-audio-cancel>Cancel</button>
+		<button type="button" class="cn-mini is-mark" data-audio-download>Download</button>
+	</div>
+</dialog>

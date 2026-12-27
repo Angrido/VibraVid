@@ -5,10 +5,15 @@
     const config = JSON.parse(node.textContent || "{}");
     const languages = config.languages || [];
     const allowed = new Set(["auto", "all", ...languages.map(language => language.code)]);
-    const dialog = document.getElementById("cn-movie-audio-dialog");
+    const dialog = document.getElementById("cn-track-dialog");
     const confirmed = new WeakSet();
     let movieForm = null;
     let movieSubmitter = null;
+    let tracks = [];
+    let checking = false;
+    let checkedChoice = "auto";
+    let audioSummary = "";
+    let trackSummary = "";
     let selected = config.selection || "auto";
     if (!allowed.has(selected)) selected = "auto";
 
@@ -40,6 +45,55 @@
         if (!available.length) return true;
         const wanted = selected === "all" ? languages.map(language => language.code.toLowerCase()) : [selected.toLowerCase()];
         return !wanted.length || wanted.some(language => available.some(code => matches(code, language)));
+    }
+    function qualityPickerFor(form) {
+        return (form?.closest(".cn-tile") || document.getElementById("cn-series-quality"))?.querySelector(".cn-quality-picker");
+    }
+    function refreshDialog(error) {
+        const manual = dialog.querySelector("[data-track-toggle]").checked;
+        const select = dialog.querySelector("select");
+        const status = dialog.querySelector(".cn-audio-result");
+        select.disabled = checking;
+        select.closest("label").hidden = manual;
+        dialog.querySelector(".cn-audio-description").hidden = manual;
+        dialog.querySelector("#cn-track-groups").hidden = !manual || !tracks.length;
+        dialog.querySelector("[data-audio-download]").disabled = checking || (!manual && !!select.selectedOptions[0]?.disabled);
+        status.classList.toggle("is-error", !!error);
+        status.textContent = error || (checking ? "Checking the available tracks..." : manual ? trackSummary : audioSummary);
+        if (error) status.scrollIntoView({block: "nearest"});
+    }
+    function renderTracks() {
+        const groups = [["video", "Video"], ["audio", "Audio"], ["subtitle", "Subtitles"]].map(([type, title]) => {
+            const offered = tracks.filter(track => track.type === type);
+            if (!offered.length) return null;
+            const group = document.createElement("fieldset");
+            group.className = "cn-track-group";
+            const legend = document.createElement("legend");
+            legend.textContent = title;
+            const rows = offered.map(track => window.CN.trackRow(track, type === "video" ? "radio" : "checkbox", false));
+            const captions = rows.map(row => row.textContent);
+            rows.forEach((row, index) => {
+                if (offered[index].name && captions.filter(caption => caption === captions[index]).length > 1)
+                    row.querySelector("span").append(" · " + offered[index].name);
+            });
+            if (type === "video") {
+                rows.push(window.CN.trackRow({index: -1, type, resolution: "No video"}, "radio", false));
+                const inputs = rows.map(row => row.querySelector("input"));
+                const preferred = inputs.find(input => input.checked) || inputs.at(-1);
+                inputs.forEach(input => { input.name = "cn-track-video"; });
+                preferred.checked = true;
+            }
+            group.append(legend, ...rows);
+            return group;
+        });
+        dialog.querySelector("#cn-track-groups").replaceChildren(...groups.filter(Boolean));
+    }
+    function reportError(qualityPicker, message) {
+        if (!pickerFor(qualityPicker)) return;
+        checking = false;
+        audioSummary = "";
+        if (!tracks.length) trackSummary = "The tracks could not be read: you will choose them on the Downloads page.";
+        refreshDialog(message);
     }
     function pickerFor(qualityPicker) {
         return dialog?.open && movieForm?.closest(".cn-tile") === qualityPicker.closest(".cn-tile")
@@ -132,13 +186,18 @@
     function applyAvailable(qualityPicker, result) {
         const picker = pickerFor(qualityPicker);
         if (!picker) return;
-        const status = picker.querySelector(".cn-audio-result");
         const select = picker.querySelector("select");
-        select.disabled = false;
-        dialog.querySelector("[data-audio-download]").disabled = false;
-        status.classList.remove("is-error");
+        checking = false;
+        tracks = result.tracks || [];
+        trackSummary = !tracks.length
+            ? "This provider shows its tracks when the download starts: you will choose them on the Downloads page."
+            : movieForm.matches("[data-audio-prompt]")
+                ? "Only the tracks you tick are downloaded."
+                : window.t("Tracks of {sample}. The other episodes get the same choice; if the video or audio is missing, the Downloads page asks you.").replace("{sample}", result.sample);
+        renderTracks();
         if (!result.audio_supported) {
-            status.textContent = "Automatic uses configured preferences or the source's original audio. Explicit languages are checked when tracks are prepared and may be unverifiable.";
+            audioSummary = "Automatic uses configured preferences or the source's original audio. Explicit languages are checked when tracks are prepared and may be unverifiable.";
+            refreshDialog();
             return;
         }
         const available = (result.audio_languages || []).filter(language => !languages.length ||
@@ -154,20 +213,24 @@
             option.dataset.label ||= option.textContent;
             option.textContent = option.dataset.label + (option.disabled ? " — unavailable" : "");
         });
-        dialog.querySelector("[data-audio-download]").disabled = !!select.selectedOptions[0]?.disabled;
         const label = available.some(language => language.source === "catalog") ? "Source audio: " : "Verified audio: ";
-        status.textContent = available.length ? label + available.map(language => language.name).join(", ") :
+        audioSummary = available.length ? label + available.map(language => language.name).join(", ") :
             "No labelled audio tracks found. Choose tracks manually to inspect this video.";
+        refreshDialog();
         const tile = qualityPicker.closest(".cn-tile");
         if (tile && available.length) tile.dataset.verifiedLanguages = available.map(language => language.code).join(",");
         applyFilter();
     }
-    window.CinemaAudio = {selectionFor, prepareForm, pickerFor, applyAvailable, availableForSelection};
+    window.CinemaAudio = {selectionFor, prepareForm, pickerFor, applyAvailable, availableForSelection, reportError};
     document.addEventListener("submit", event => {
         const form = event.target;
         prepareForm(form);
-        if (!dialog || event.defaultPrevented || !form.matches("[data-audio-prompt]")) return;
-        if (confirmed.delete(form) || form.closest(".cn-tile").querySelector(".cn-manual-tracks")?.checked) return;
+        if (!dialog || event.defaultPrevented) return;
+        const qualityPicker = qualityPickerFor(form);
+        const movie = form.matches("[data-audio-prompt]");
+        const manual = !!qualityPicker?.querySelector(".cn-manual-tracks").checked;
+        if (!movie && !(manual && form.elements.namedItem("download_type"))) return;
+        if (confirmed.delete(form)) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         if (dialog.open) return;
@@ -178,18 +241,19 @@
             option.disabled = false;
             option.textContent = option.dataset.label || option.textContent;
         });
-        select.value = selectionFor(form);
+        checkedChoice = selectionFor(form);
+        select.value = checkedChoice;
         describeAudio(select);
-        select.disabled = true;
-        const status = dialog.querySelector(".cn-audio-result");
-        status.classList.remove("is-error");
-        status.textContent = "Checking available audio...";
-        dialog.querySelector("[data-audio-download]").disabled = true;
-        dialog.querySelector("#cn-audio-dialog-movie").textContent = form.closest(".cn-tile").dataset.name;
+        tracks = [];
+        renderTracks();
+        checking = true;
+        dialog.querySelector("[data-track-toggle]").checked = manual;
+        dialog.querySelector("[data-track-choice]").hidden = !movie;
+        dialog.querySelector("#cn-track-dialog-name").textContent =
+            form.closest(".cn-tile")?.dataset.name || document.querySelector(".cn-series-hero h1").textContent;
+        refreshDialog();
         dialog.showModal();
-        const check = form.closest(".cn-tile").querySelector(".cn-quality-check");
-        check.disabled = false;
-        check.click();
+        window.CinemaQuality.load(qualityPicker, form);
     }, true);
     if (dialog) {
         dialog.querySelector("[data-audio-cancel]").addEventListener("click", () => dialog.close());
@@ -197,7 +261,7 @@
         window.CN.closeOnBackdrop(dialog);
         dialog.addEventListener("close", () => {
             if (dialog.open) return;
-            const quality = movieForm?.closest(".cn-tile").querySelector(".cn-quality-picker");
+            const quality = qualityPickerFor(movieForm);
             if (quality) {
                 quality._generation = (quality._generation || 0) + 1;
                 quality.querySelector(".cn-quality-check").disabled = false;
@@ -207,11 +271,20 @@
         dialog.querySelector("select").addEventListener("change", event => {
             describeAudio(event.target);
             field(movieForm, "audio_language", event.target.value);
-            dialog.querySelector(".cn-audio-result").classList.remove("is-error");
-            dialog.querySelector("[data-audio-download]").disabled = !!event.target.selectedOptions[0]?.disabled;
+            refreshDialog();
         });
+        dialog.querySelector("[data-track-toggle]").addEventListener("change", () => refreshDialog());
         dialog.querySelector("[data-audio-download]").addEventListener("click", () => {
-            field(movieForm, "audio_language", dialog.querySelector("select").value);
+            const manual = dialog.querySelector("[data-track-toggle]").checked;
+            const ticked = [...dialog.querySelectorAll("#cn-track-groups input:checked")].map(input => Number(input.value));
+            const chosen = tracks.filter(track => ticked.includes(track.index));
+            if (manual && tracks.length && !chosen.length) {
+                refreshDialog("Select at least one track.");
+                return;
+            }
+            field(movieForm, "audio_language", manual ? checkedChoice : dialog.querySelector("select").value);
+            field(movieForm, "chosen_tracks", manual && tracks.length ? JSON.stringify(chosen) : "");
+            qualityPickerFor(movieForm).querySelector(".cn-manual-tracks").checked = manual;
             dialog.querySelector("select").disabled = true;
             dialog.querySelector("[data-audio-download]").disabled = true;
             confirmed.add(movieForm);

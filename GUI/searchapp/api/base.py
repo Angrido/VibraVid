@@ -202,6 +202,9 @@ class BaseStreamingAPI(ABC):
         """Inspect actual audio tracks, without downloading video or returning media URLs."""
         raise NotImplementedError("Audio languages will be checked when the manifest is loaded for download")
 
+    def get_available_tracks(self, media_item: Entries, season: int | None = None, episode: int | None = None) -> list[dict]:
+        raise NotImplementedError("Tracks will be shown when the manifest is loaded for download")
+
     @property
     def supports_quality_discovery(self) -> bool:
         """True when the provider overrides get_available_qualities (can honor a chosen quality)."""

@@ -794,9 +794,24 @@ button.cn-ln { width: 100%; border: 0; font: inherit; color: inherit; text-align
 .cn-audio-dialog .cn-audio-picker { margin-top: 20px; }
 .cn-audio-dialog .cn-audio-picker label { width: 100%; }
 .cn-audio-dialog .cn-audio-select { flex: 1; min-width: 0; }
+.cn-audio-dialog .cn-manual-choice { min-height: 44px; font-size: 13.5px; }
+.cn-audio-dialog [hidden] { display: none; }
+.cn-audio-dialog-actions {
+  position: sticky; bottom: -24px; margin: 24px -24px -24px; padding: 14px 24px 24px;
+  background: var(--cn-surf-2); box-shadow: 0 -1px 0 var(--cn-edge);
+}
+.cn-track-groups { display: grid; gap: 18px; margin-top: 8px; }
+.cn-track-group { min-width: 0; margin: 0; padding: 0; border: 0; }
+.cn-track-group legend { padding: 0 0 4px; font-size: 12.5px; font-weight: 600; color: var(--cn-mute); }
+.cn-track-group .cn-manual-track-row { min-height: 44px; }
+.cn-track-group .cn-manual-track-row span { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 767px) {
   .cn-dialog, .cn-audio-dialog {
     width: 100%; max-width: 100%; margin: auto 0 0; border-radius: var(--cn-radius-lg) var(--cn-radius-lg) 0 0;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+  .cn-audio-dialog-actions {
+    bottom: calc(-24px - env(safe-area-inset-bottom)); margin-bottom: calc(-24px - env(safe-area-inset-bottom));
     padding-bottom: calc(24px + env(safe-area-inset-bottom));
   }
   .cn-dialog[open], .cn-audio-dialog[open] { animation: cn-sheet var(--cn-t-slow) var(--cn-ease-out) both; }

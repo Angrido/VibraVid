@@ -17,13 +17,7 @@
     }
     function reportError(picker, message) {
         picker.querySelector(".cn-quality-result").textContent = message;
-        const audio = window.CinemaAudio?.pickerFor(picker);
-        if (audio) {
-            const status = audio.querySelector(".cn-audio-result");
-            status.textContent = message; status.classList.add("is-error");
-            audio.querySelector("select").disabled = false;
-            audio.closest("dialog").querySelector("[data-audio-download]").disabled = false;
-        }
+        window.CinemaAudio?.reportError(picker, message);
     }
     async function request(form) {
         window.CinemaAudio?.prepareForm(form);
@@ -112,6 +106,7 @@
             if (picker._generation === generation) button.disabled = false;
         }
     }
+    window.CinemaQuality = {load};
     function key(form) {
         const data = new FormData(form);
         return "cn-quality:" + data.get("source_alias") + ":" + data.get("item_payload");
@@ -147,6 +142,7 @@
         const audio = window.CinemaAudio?.selectionFor(form);
         field(form, "quality", quality);
         field(form, "manual_tracks", manual ? "on" : "");
+        if (!manual) field(form, "chosen_tracks", "");
         const action = new URL(form.action, location.href).pathname;
         const watchlist = action === config.watchlistUrl;
         if (watchlist) { field(form, "auto_enabled", "on"); return; }

@@ -131,6 +131,8 @@ def start_download(request: HttpRequest) -> HttpResponse:
 
     # Run download
     options = {"manual_tracks": True} if manual_tracks else {}
+    if manual_tracks and form.cleaned_data["chosen_tracks"]:
+        options["chosen_tracks"] = form.cleaned_data["chosen_tracks"]
     if audio_language:
         options["audio_language"] = audio_language
     _run_download_in_thread(source_alias, item_payload, season, episode, media_type,
@@ -189,7 +191,12 @@ def _inspect_media(api, item, data):
             return JsonResponse({"qualities": [], "audio_supported": True, "audio_languages": [],
                                  "message": "No episode is available in the selected language."})
         description += f" S{season} E{episode}"
-    return JsonResponse(track_report(api, item, season, episode, description))
+    report = track_report(api, item, season, episode, description)
+    try:
+        report["tracks"] = api.get_available_tracks(item, season, episode)
+    except (NotImplementedError, AttributeError):
+        report["tracks"] = []
+    return JsonResponse(report)
 
 
 def track_report(api, item, season, episode, description: str) -> dict:
