@@ -15,6 +15,14 @@ def hls_base_url(playlist_url: str) -> str:
     return f"{p.scheme}://{p.netloc}{path}/"
 
 
+def init_range_headers(map_line: str) -> dict[str, str] | None:
+    range_m = re.search(r'BYTERANGE="(\d+)(?:@(\d+))?"', map_line)
+    if not range_m:
+        return None
+    start = int(range_m.group(2) or 0)
+    return {"Range": f"bytes={start}-{start + int(range_m.group(1)) - 1}"}
+
+
 def parse_hls_variant_playlist(
     content: str, base_url: str, enc_override: dict | None = None, ad_block_filter=None,
 ) -> tuple[list[dict], str | None]:
@@ -70,12 +78,7 @@ def parse_hls_variant_playlist(
         elif line.startswith("#EXT-X-MAP:"):
             uri_m = re.search(r'URI="([^"]+)"', line)
             init_url = urljoin(base_url, uri_m.group(1)) if uri_m else None
-            range_m = re.search(r'BYTERANGE="(\d+)(?:@(\d+))?"', line)
-            init_headers = None
-            if range_m:
-                start = int(range_m.group(2) or 0)
-                init_headers = {"Range": f"bytes={start}-{start + int(range_m.group(1)) - 1}"}
-            current_block = _ensure_block(init_url, init_headers)
+            current_block = _ensure_block(init_url, init_range_headers(line))
 
         elif line.startswith("#EXTINF:"):
             dur_m = re.match(r"#EXTINF:([\d.]+)", line)

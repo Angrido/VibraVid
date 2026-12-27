@@ -755,7 +755,7 @@ class HLSParser:
         if not variant_content or not playlist_url:
             return None
 
-        m = re.search(r'#EXT-X-MAP:[^\r\n]*?URI="([^"]+)"', variant_content, re.IGNORECASE)
+        m = re.search(r'#EXT-X-MAP:[^\r\n]*?URI="([^"]+)"[^\r\n]*', variant_content, re.IGNORECASE)
         if not m:
             return None
         init_url = urljoin(calc_base_url(playlist_url), m.group(1))
@@ -763,8 +763,9 @@ class HLSParser:
         tmp_path = None
         try:
             from VibraVid.core.decryptor._models import _parse_flux_json, _run_flux_dump
+            from VibraVid.core.velora.util._hls import init_range_headers
 
-            hdrs = dict(self.headers)
+            hdrs = {**self.headers, **(init_range_headers(m.group(0)) or {})}
             hdrs.setdefault("User-Agent", get_headers().get("User-Agent", ""))
             with create_client(headers=hdrs, timeout=_request_timeout(), follow_redirects=True) as c:
                 data = get_with_retry(c, init_url).content
