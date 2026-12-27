@@ -273,7 +273,7 @@ temp_root = ""
 
 ### Stream selection filters
 
-`select_video`, `select_audio` and `select_subtitle` choose which tracks are downloaded. Audio and subtitle tracks are also written in the order the filter names their languages (`"ita|eng"` puts Italian first; the slots `"1ita|2eng"` rank by number), and the tracks it does not name go last. The first audio track is the default one.
+`select_video`, `select_audio` and `select_subtitle` choose which tracks are downloaded. Audio and subtitle tracks are also written in the order the filter names their languages (`"ita|eng"` puts Italian first; the slots `"1ita|2eng"` rank by number), and the tracks it does not name go last. `default` names no language, so with `"default|ita"` Italian is written first. The first audio track is the default one.
 
 **Video**
 
@@ -307,9 +307,14 @@ Native `key=value` filters combine constraints with `:`: `r=` resolution, `c=` c
 | `"1ita\|2eng"` | Numbered slots, exclusive priority | Skips the whole download |
 | `"ita\|eng,AAC;ger,EAC3"` | Several filters separated by `;`, each one with its own codec: Italian and English in AAC, German in E-AC-3 | Per group: see below |
 | `"ita_ad"` | The audio description (narration for the visually impaired) of that language | Falls back to best (nothing in strict mode) |
+| `"default\|ita"`, `"1default\|2ita"` | The original audio (the track the manifest marks as default) plus Italian, or the original first and Italian only if there is none | DROP / skips the download (slots) |
+| `"ita\|ita_ad"` | The main audio and the audio description of the same language (`"ita\|eng_ad"`: Italian main + English description) | What matches |
+| `"default_ad"` | The audio description marked as default | Falls back to best (nothing in strict mode) |
 | `"false"` | Skip audio | n/a |
 
 Same native keys as video plus `l=` language, e.g. `"l=ita:c=aac:f=best"`.
+
+`default` needs a manifest that marks its default track: HLS, ISM and custom manifests do, DASH does not, and Crunchyroll picks its audio versions by language only. There, name the original language instead (`"jpn|ita"`).
 
 **Groups with `;`**: every group is a complete filter, written like the values above, and the tracks of all the groups are downloaded together. A group that names languages looks only at those languages, so `"ger,EAC3"` never takes the E-AC-3 of another language.
 
@@ -331,6 +336,7 @@ An audio description is detected the same way in HLS (`CHARACTERISTICS="public.a
 | `"ita_forced"` | Only the forced Italian track | Skips Italian (no fallback to the plain track) |
 | `"eng_cc"` | Only the closed captions (CC) | Skips English |
 | `"eng_sdh"` or `"eng_hi"` | Subtitles for the deaf and hard of hearing: the track spelled as asked first, otherwise the other one | Skips English |
+| `"default\|eng"` | The subtitles the manifest marks as default plus English | What matches |
 | `"ita_forced_sdh"` | A track carrying both flags | Skips Italian |
 
 Every track keeps the flags its manifest declares, separately: `forced`, `cc` (closed captions), `sdh` and `hi` (hearing impaired). One never implies another, so a track is never labelled `[CC]` only because its name says "SDH". When matching, `sdh` and `hi` are interchangeable; `cc` and `forced` match only themselves. Files and track titles carry every flag in a fixed order (`forced`, `cc`, `sdh`, `hi`), e.g. `ita_forced_sdh` and `Italian [Forced] [SDH]`.
@@ -398,6 +404,7 @@ Conversion logic: `VibraVid/core/muxing/helper/sub/convert.py`. Any other value 
 timeout = 15
 max_retry = 4
 verify = true
+doh_url = ""
 use_proxy = false
 proxy_scope = "scrap+down"
 
@@ -411,6 +418,7 @@ https = ""
 | `timeout` | `15` | Request timeout (seconds) |
 | `max_retry` | `4` | Retries for failed requests |
 | `verify` | `true` | Verify TLS certificates (requests and segment downloads) |
+| `doh_url` | `""` | DNS-over-HTTPS server used by VibraVid's HTTP client (search, metadata, manifests, licenses) instead of the system DNS, e.g. `"https://cloudflare-dns.com/dns-query"`. It must start with `https://`; empty = system DNS. Segment downloads (Velora) and posters keep the system DNS |
 | `use_proxy` | `false` | Enable the proxy |
 | `proxy_scope` | `scrap+down` | `scrap` (VibraVid's HTTP client: search, metadata, manifests, licenses), `down` (Velora segment downloads) or `scrap+down`. Invalid values fall back to `scrap+down`. CLI: `--proxy-scope` |
 | `proxy.http`, `proxy.https` | - | Proxy URL for HTTP / HTTPS targets (the key is the *target* scheme, not the proxy protocol) |

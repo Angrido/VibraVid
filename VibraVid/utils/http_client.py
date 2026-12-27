@@ -51,6 +51,16 @@ def _get_verify() -> bool:
         return True
 
 
+def _doh_options() -> dict:
+    url = str(config_manager.config.get("REQUESTS", "doh_url", default="") or "").strip()
+    if not url:
+        return {}
+    if not url.lower().startswith("https://"):
+        logger.warning("Ignoring [REQUESTS] doh_url: it must start with https://")
+        return {}
+    return {CurlOpt.DOH_URL: url}
+
+
 def _ca_bundle_path() -> str | None:
     """Resolve an explicit CA bundle for curl_cffi to verify against."""
     for env in ("CURL_CA_BUNDLE", "SSL_CERT_FILE"):
@@ -181,6 +191,7 @@ def create_client(
     session.verify = _resolve_verify(verify)
 
     session.proxies = _resolve_session_proxies(proxies)
+    session.curl_options.update(_doh_options())
 
     if http2:
         session.http_version = CurlHttpVersion.V2TLS
@@ -379,6 +390,7 @@ async def create_async_client(
     session.verify = _resolve_verify(verify)
 
     session.proxies = _resolve_session_proxies(proxies)
+    session.curl_options.update(_doh_options())
 
     if http2:
         session.http_version = CurlHttpVersion.V2TLS
